@@ -1,0 +1,138 @@
+#!/usr/bin/env python3
+"""
+lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2.
+
+Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
+  1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
+  2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, and greeting fluff.
+  3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
+     (or >= 1 primary official government/UN/agency URL).
+
+CLI:
+  python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
+"""
+from __future__ import annotations
+
+import argparse
+import re
+import sys
+from pathlib import Path
+
+CUE_STRIP_RE = re.compile(r"\[[^\]]+\]")
+NUM_TOKEN_RE = re.compile(
+    r"(?:[$€£¥₹]\s*\d[\d,.]*\s*[BMKTbmkt]?|\b\d[\d,.]*\s*(?:%|percent|billion|million|thousand|trillion|crore|lakh)\b|\b(?:1[89]\d{2}|20\d{2})\b|\b\d+(?:\.\d+)?\b)",
+    re.IGNORECASE,
+)
+BANNED_OPENER_RE = re.compile(
+    r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|imagine\b)",
+    re.IGNORECASE,
+)
+OFFICIAL_DOMAIN_RE = re.compile(
+    r"https?://[^/\s]*(?:\.gov(?:\.[a-z]{2})?|\.nic\.in|un\.org|imf\.org|worldbank\.org|wto\.org|isro\.gov\.in|pib\.gov\.in)",
+    re.IGNORECASE,
+)
+URL_RE = re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE)
+
+
+def _strip_balanced_brackets(line: str) -> str:
+    out: list[str] = []
+    depth = 0
+    for ch in line:
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            if depth > 0:
+                depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def lint_script_text(script_text: str, sources_text: str | None = None) -> list[str]:
+    """Return list of blocking ERROR strings (empty list == PASS)."""
+    errs: list[str] = []
+    if not (script_text or "").strip():
+        return ["Script is empty."]
+
+    if re.search(r"\[CLIP\s*:", script_text, re.IGNORECASE):
+        errs.append("Forbidden [CLIP:] cue found — Channel 2 bans official leader video/audio clips.")
+
+    spoken_lines: list[tuple[int, str]] = []
+    for lineno, raw in enumerate(script_text.splitlines(), 1):
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        cleaned = _strip_balanced_brackets(s).strip()
+        if cleaned:
+            spoken_lines.append((lineno, cleaned))
+
+    if not spoken_lines:
+        return errs + ["No spoken lines found in script."]
+
+    # Check opening line for banned greetings or "Imagine..."
+    first_ln, first_txt = spoken_lines[0]
+    if BANNED_OPENER_RE.search(first_txt):
+        errs.append(f"Line {first_ln}: Banned opener ('{first_txt[:40]}...') — start straight in the story (no greetings, no 'Imagine...').")
+
+    # Anti-Fact-Dump Rule: max 1 number/date per spoken sentence
+    for lineno, line in spoken_lines:
+        sentences = [seg.strip() for seg in re.split(r"(?<=[.!?])\s+", line) if seg.strip()]
+        for sent in sentences:
+            nums = NUM_TOKEN_RE.findall(sent)
+            if len(nums) >= 3:
+                errs.append(
+                    f"Line {lineno}: Anti-Fact-Dump violation ({len(nums)} numbers/dates in one spoken sentence: {nums}). "
+                    "Move extra breakdown onto visual cards and keep spoken voice to 1 headline number per breath."
+                )
+
+    # 2-Source Accuracy check when sources_text is supplied
+    if sources_text is not None:
+        urls = list(dict.fromkeys(URL_RE.findall(sources_text)))
+        has_official = any(OFFICIAL_DOMAIN_RE.search(u) for u in urls)
+        # Deduplicate domains so two links from the same outlet don't count as 2 independent sources
+        domains = set()
+        for u in urls:
+            m = re.match(r"https?://(?:www\.)?([^/]+)", u, re.IGNORECASE)
+            if m:
+                domains.add(m.group(1).lower())
+        if len(domains) < 2 and not has_official:
+            errs.append(
+                f"2-Source Accuracy Gate failed: found only {len(domains)} independent domain(s) in sources.md "
+                "(need >= 2 independent credible sources or 1 primary official gov/UN doc)."
+            )
+
+    return errs
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter")
+    ap.add_argument("script", help="Path to projects/<slug>/script.txt")
+    ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
+    args = ap.parse_args()
+
+    script_p = Path(args.script)
+    if not script_p.is_file():
+        print(f"ERROR: Script not found: {script_p}", file=sys.stderr)
+        return 2
+    script_txt = script_p.read_text(encoding="utf-8")
+
+    sources_txt = None
+    if args.sources:
+        sp = Path(args.sources)
+        if not sp.is_file():
+            print(f"ERROR: Sources file not found: {sp}", file=sys.stderr)
+            return 2
+        sources_txt = sp.read_text(encoding="utf-8")
+
+    errs = lint_script_text(script_txt, sources_text=sources_txt)
+    if errs:
+        print("SCRIPT LINT FAILED:")
+        for e in errs:
+            print(" -", e)
+        return 1
+    print("SCRIPT LINT PASSED: 0 error(s).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

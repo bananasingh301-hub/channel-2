@@ -1,0 +1,10 @@
+{
+  "description": "Permanent recurring Channel 2 narrator locked across every episode. Edit outfit_lock / appearance_lock anytime to customize your host.",
+  "leaders": {
+    "narrator": {
+      "display_name": "Channel 2 Host",
+      "outfit_lock": "crisp navy blazer over white tee with a warm amber scarf",
+      "appearance_lock": "clean stylized colored 2D ink explainer character, neat short dark hair, thin round glasses, expressive dot eyes, warm skin tone"
+    }
+  }
+}

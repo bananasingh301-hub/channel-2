@@ -2,12 +2,18 @@
 sound_design/
 projects/
 scraper/
-cast/
 reference/
+tools/chrome_profile/
 motion_design/vendor/
 motion_design/demos/
 motion_design/.cache_continuous/
 motion_design/cache/
+
+# Local narrator & cast images (keep cast_manifest.json tracked for tests & portability)
+cast/**/*.png
+cast/**/*.jpg
+cast/**/*.jpeg
+cast/**/*.webp
 
 # Generated media / large binaries
 *.mp4

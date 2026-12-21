@@ -12,12 +12,11 @@ declarative word triggers anywhere inside a JSON blueprint (`scenes`, `highlight
   - `"offset_s": -0.08`            -> optional fine timing offset in seconds (e.g. anticipate cut by 80ms)
   - `"after_s": 1.2`               -> optional minimum timestamp floor
 
-Matches sequentially (monotonic cursor per list) so repeated words ("oil", "India")
-snap cleanly in narration order!
+Pass `--strict` to exit non-zero if any anchor fails to match (recommended in production).
 
 Usage:
   python tools/anchor_words.py projects/<slug>/geo_blueprint.json projects/<slug>/words.json \
-      --out projects/<slug>/geo_blueprint_timed.json
+      --out projects/<slug>/geo_blueprint_timed.json --strict
 """
 from __future__ import annotations
 
@@ -25,6 +24,7 @@ import argparse
 import copy
 import json
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -64,13 +64,11 @@ def find_phrase(
     if not target or not words:
         return None
     n = len(target)
-    # Pass 1: monotonic from start_idx
     for i in range(max(0, start_idx), len(words) - n + 1):
         if after_s is not None and words[i]["start"] < after_s - 1e-4:
             continue
         if all((words[i + k].get("norm") or _norm(words[i + k].get("word", ""))) == target[k] for k in range(n)):
             return (i, i + n - 1)
-    # Pass 2: fallback scan from 0 (in case caller declared out-of-order anchor)
     for i in range(0, min(max(0, start_idx), len(words) - n + 1)):
         if after_s is not None and words[i]["start"] < after_s - 1e-4:
             continue
@@ -116,7 +114,6 @@ def resolve_anchors(bp: dict[str, Any], words: list[dict[str, Any]]) -> tuple[di
             else:
                 warnings.append(f"Unmatched end_word '{end_phrase}' (id={node.get('id', '?')})")
 
-        # Recurse into child structures (scenes mark is_scene=True)
         for k, v in list(node.items()):
             if k == "scenes" and isinstance(v, list):
                 for sc in v:
@@ -133,6 +130,7 @@ def main() -> int:
     ap.add_argument("blueprint", help="Input geo_blueprint.json")
     ap.add_argument("words_json", help="Aligned words.json")
     ap.add_argument("--out", required=True, help="Output timed blueprint JSON")
+    ap.add_argument("--strict", action="store_true", help="Exit non-zero if any anchor fails to match")
     args = ap.parse_args()
 
     bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8"))
@@ -144,7 +142,9 @@ def main() -> int:
     out_p.write_text(json.dumps(resolved, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Resolved word anchors ({len(words)} words, {len(warnings)} warning(s)) -> {out_p}")
     for w in warnings:
-        print(f"  WARN: {w}")
+        print(f"  WARN: {w}", file=sys.stderr if args.strict else sys.stdout)
+    if args.strict and warnings:
+        return 1
     return 0
 
 
