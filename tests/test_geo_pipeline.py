@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import numpy as np
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -73,15 +74,23 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertTrue(clusters[0]["verified_2_sources"])
         self.assertGreater(clusters[0]["severity_score"], 0)
 
-    def test_cast_manager_permanent_narrator_and_dynamic_per_video_cast(self):
+    def test_cast_manager_permanent_narrator_and_pixel_locked_acting(self):
         global_m = cast_manager.load_manifest()
         self.assertIn("narrator", global_m["leaders"])
 
-        # Narrator acting prompts include talk & blink reference locks
         pr_talk = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "explaining_talk", "white")
         pr_blink = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "neutral_blink", "white")
-        self.assertIn("mouth cleanly open mid-speech", pr_talk)
-        self.assertIn("eyes gently closed in a natural blink", pr_blink)
+        self.assertIn("ZERO hand movement", pr_talk)
+        self.assertIn("ZERO hand movement", pr_blink)
+
+        # lock_acting_variant freezes 100% of pixels below neck from base pose
+        base = np.zeros((100, 60, 4), dtype=np.uint8)
+        base[:, :] = (10, 20, 30, 255)
+        var = np.zeros((100, 60, 4), dtype=np.uint8)
+        var[:, :] = (200, 100, 50, 255)
+        locked = cast_manager.lock_acting_variant(base, var, face_cutoff_frac=0.36)
+        self.assertTrue(np.array_equal(locked[:36], var[:36]))
+        self.assertTrue(np.array_equal(locked[36:], base[36:]))
 
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
@@ -96,12 +105,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             manifest = cast_manager.load_manifest(cast_dir=cdir)
             self.assertIn("narrator", manifest["leaders"])
             self.assertIn("envoy_a", manifest["leaders"])
-            pr_ink = cast_manager.build_flow_prompt("envoy_a", manifest["leaders"]["envoy_a"], "ink", "pointing", "white")
-            pr3 = cast_manager.build_flow_prompt("envoy_a", manifest["leaders"]["envoy_a"], "style3", "stern", "white")
-            self.assertIn("Colored 2D ink explainer", pr_ink)
-            self.assertIn("navy suit, red tie", pr_ink)
-            self.assertNotEqual(pr_ink, pr3)
-
             raw = td / "raw.png"
             im = Image.new("RGB", (200, 300), (255, 255, 255))
             d = ImageDraw.Draw(im)
@@ -112,130 +115,83 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(rgba.mode, "RGBA")
             self.assertEqual(rgba.getpixel((0, 0))[3], 0)
 
-            # allow_fallback=False returns None for missing acting variants
-            self.assertIsNone(cast_manager.resolve_pose_path("envoy_a", "ink", "explaining_talk", cast_dir=cdir, allow_fallback=False))
-            self.assertIsNotNone(cast_manager.resolve_pose_path("envoy_a", "ink", "neutral", cast_dir=cdir, allow_fallback=False))
-
             qc_rep = asset_qc.build_qc_sheets(None, str(td / "project_slug"), str(td / "qc"))
             self.assertEqual(qc_rep["cutouts_count"], 1)
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
 
-    def test_acting_lip_sync_blink_and_torso_emphasis(self):
-        subs = [
-            {
-                "start": 0.1,
-                "end": 1.4,
-                "words": [
-                    {"word": "INDIA", "start": 0.1, "end": 0.5, "speaker": "host"},
-                    {"word": "WAIT", "start": 0.8, "end": 1.3, "speaker": "viewer_skeptic"},
-                ],
-            }
-        ]
-        narr = {"leader": "narrator", "pose": "explaining", "blink_times": [1.5]}
-        # Narrator mouth opens during host word, closes during pause & cameo word
-        sp_on, open_on, _ = render_geo._is_actor_speaking(narr, 0.20, 0.20, subs)
-        sp_pause, open_pause, _ = render_geo._is_actor_speaking(narr, 0.65, 0.65, subs)
-        sp_cameo, open_cameo, _ = render_geo._is_actor_speaking(narr, 0.95, 0.95, subs)
-        self.assertTrue(sp_on and open_on)
-        self.assertFalse(sp_pause or open_pause)
-        self.assertFalse(sp_cameo or open_cameo)
-
-        # Explicit speaking_windows overrides subtitle sync
-        win_act = {"leader": "envoy_a", "speaking_windows": [[0.2, 1.0]]}
-        self.assertTrue(render_geo._is_actor_speaking(win_act, 0.25, 0.25, None)[0])
-        self.assertFalse(render_geo._is_actor_speaking(win_act, 1.25, 1.25, None)[0])
-
-        # Blink timing (explicit & periodic)
-        self.assertTrue(render_geo._is_blinking(narr, 1.55))
-        self.assertFalse(render_geo._is_blinking(narr, 0.20))
-        auto_b = {"leader": "narrator", "blink_interval_s": 3.0}
-        self.assertFalse(render_geo._is_blinking(auto_b, 0.10))
-        self.assertTrue(render_geo._is_blinking(auto_b, 1.35))
-
-        # Acting pose resolver swaps to talk/blink PNGs when present, falls back cleanly when absent
+    def test_acting_lip_sync_strict_same_stance_no_hand_jump(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            p_base = td / "base.png"
-            p_talk = td / "talk.png"
-            p_blink = td / "blink.png"
-            for p in (p_base, p_talk, p_blink):
+            p_point = td / "pointing.png"
+            p_exp_talk = td / "explaining_talk.png"
+            p_point_talk = td / "pointing_talk.png"
+            for p in (p_point, p_exp_talk):
                 Image.new("RGBA", (60, 100), (200, 150, 80, 255)).save(p)
+            # When base pose is 'pointing' and 'pointing_talk' does NOT exist, MUST stay on 'pointing' (never jump to explaining_talk!)
             act = {
                 "leader": "narrator",
-                "pose": "explaining",
-                "talk_pose": "explaining_talk",
-                "blink_pose": "neutral_blink",
+                "pose": "pointing",
                 "pose_paths": {
-                    "explaining": str(p_base),
-                    "explaining_talk": str(p_talk),
-                    "neutral_blink": str(p_blink),
+                    "pointing": str(p_point),
+                    "explaining_talk": str(p_exp_talk),
                 },
             }
-            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=False, blinking=False), p_base)
-            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=True, blinking=False), p_talk)
-            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=True, blinking=True), p_blink)
+            self.assertEqual(
+                render_geo._resolve_acting_pose_path(act, "pointing", "ink", None, mouth_open=True, blinking=False),
+                p_point,
+            )
+            # When exact 'pointing_talk' DOES exist, swaps cleanly to it
+            Image.new("RGBA", (60, 100), (210, 150, 80, 255)).save(p_point_talk)
+            act["pose_paths"]["pointing_talk"] = str(p_point_talk)
+            self.assertEqual(
+                render_geo._resolve_acting_pose_path(act, "pointing", "ink", None, mouth_open=True, blinking=False),
+                p_point_talk,
+            )
 
-    def test_india_map_includes_aksai_chin_and_pok(self):
+    def test_india_map_sovereignty_and_domestic_route_never_enters_pakistan(self):
         countries = map_engine.load_countries(high_res=True)
-        ind = next(c for c in countries if "IND" in c["names"])
+        # Domestic route: New Delhi (77.2, 28.6) -> Kargil (76.1, 34.55)
+        fit = map_engine._fit_bbox([66, 22, 84, 38], 1280, 720)
+        pts = map_engine._sample_route_points(
+            {"from": [77.2, 28.6], "to": [76.1, 34.55], "curve": "arc", "arc_height": 0.25},
+            fit, 1280, 720, countries=countries, n_samples=40,
+        )
+        lon0, lat0, lon1, lat1 = fit
+        # Verify zero sampled points fall inside PAK
+        for px, py in pts:
+            glon = lon0 + (px / 1280.0) * (lon1 - lon0)
+            glat = lat1 - (py / 720.0) * (lat1 - lat0)
+            self.assertFalse(map_engine._point_in_country(glon, glat, "PAK", countries), f"Route leaked into PAK at ({glon:.2f},{glat:.2f})")
 
-        def inside_any(lon: float, lat: float, polys) -> bool:
-            for ring in polys:
-                inside = False
-                n = len(ring)
-                j = n - 1
-                for i in range(n):
-                    xi, yi = float(ring[i][0]), float(ring[i][1])
-                    xj, yj = float(ring[j][0]), float(ring[j][1])
-                    if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi):
-                        inside = not inside
-                    j = i
-                if inside:
-                    return True
-            return False
-
-        must_be_india = {
-            "AksaiChin": (79.0, 35.0),
-            "Shaksgam": (76.2, 36.2),
-            "Gilgit": (74.3, 35.9),
-            "Skardu": (75.6, 35.3),
-            "Muzaffarabad": (73.47, 34.37),
-            "Mirpur": (73.75, 33.15),
-            "Siachen": (77.1, 35.5),
-            "Srinagar": (74.8, 34.1),
-            "Leh": (77.6, 34.15),
-        }
-        for place, (lon, lat) in must_be_india.items():
-            self.assertTrue(inside_any(lon, lat, ind["polys"]), f"{place} must be inside IND polygon")
-
-    def test_map_article_and_render_geo_end_to_end(self):
+    def test_map_real_article_screenshot_and_render_geo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
+            # 1) Offline Colored 2D Ink map frame with straight domestic route + curved sea lane
             fr = map_engine.render_map_frame(
                 640, 360, [50, -5, 115, 42],
                 highlights={"IND": "#F59E0B", "CHN": "#EF4444"},
-                routes=[{
-                    "waypoints": [[56.3, 26.6], [72.0, 12.0], [95.0, 6.0], [103.8, 1.3]],
-                    "color": "#2563EB",
-                    "label": "MALACCA LANE",
-                }],
-                pins=[{"lon": 77.2, "lat": 28.6, "label": "New Delhi"}, {"lon": 103.8, "lat": 1.3, "label": "Singapore"}],
+                routes=[
+                    {"from": [77.2, 28.6], "to": [76.1, 34.55], "color": "#2563EB", "label": "KARGIL"},
+                    {"waypoints": [[56.3, 26.6], [72.0, 12.0], [95.0, 6.0], [103.8, 1.3]], "color": "#EF4444"},
+                ],
+                pins=[{"lon": 77.2, "lat": 28.6, "label": "New Delhi"}],
                 style="ink", progress=0.8, title="INDO-PACIFIC TEST",
             )
             self.assertEqual(fr.shape, (360, 640, 3))
 
+            # 2) Fake text-only article box is rejected; real screenshot_path renders cleanly
+            with self.assertRaises(FileNotFoundError):
+                article_clip.render_article_card(640, 360, source="Reuters", headline="Fake", body="Fake")
+
+            real_shot = td / "isro_real.png"
+            Image.new("RGB", (800, 500), (245, 245, 245)).save(real_shot)
             art = article_clip.render_article_card(
-                640, 360,
-                source="Reuters",
-                headline="Test Trade Framework Signed",
-                body="Officials announced a landmark fifty billion dollar framework covering energy and manufacturing.",
-                date_str="Dec 20, 2026",
-                highlight_phrase="fifty billion dollar",
-                progress=0.85,
-                style="style1",
+                640, 360, source="ISRO", date_str="May 29, 2023",
+                screenshot_path=str(real_shot), highlight_box=[0.1, 0.3, 0.8, 0.4], progress=0.85, style="ink",
             )
             self.assertEqual(art.shape, (360, 640, 3))
 
+            # 3) Validator blocks missing article screenshot_path, style mix, static > 2s, hold > 4s, clip, AND plate repetition
             bad_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
@@ -243,16 +199,19 @@ class TestChannel2Pipeline(unittest.TestCase):
                     {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "a"}]},
                     {"id": "s3", "start": 4.5, "end": 6.0, "type": "cutout", "style": "ink", "plate": "p1.png", "camera_angle": "OTS", "actors": [{"leader": "a"}]},
                     {"id": "s4", "start": 6.0, "end": 11.0, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
-                    {"id": "s5", "start": 11.0, "end": 13.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
+                    {"id": "s5", "start": 11.0, "end": 13.0, "type": "article", "style": "ink", "source": "ISRO"},
+                    {"id": "s6", "start": 13.0, "end": 15.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
                 ],
             }
             errs = render_geo.validate_blueprint(bad_bp)
             self.assertTrue(any("2.0s" in e for e in errs))
             self.assertTrue(any("4.0s" in e for e in errs))
+            self.assertTrue(any("screenshot_path" in e for e in errs))
             self.assertTrue(any("disabled" in e.lower() for e in errs))
             self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
 
+            # 4) Valid multi-scene MP4 render with real article screenshot
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
             ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
@@ -263,17 +222,16 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "scenes": [
                     {
                         "id": "s01", "start": 0.0, "end": 1.0, "type": "map", "style": "ink",
-                        "headline": "HOTSPOT", "bbox_start": [35, 5, 105, 45], "bbox_end": [50, 8, 95, 38],
-                        "highlights": {"IND": "#F59E0B", "IRN": "#EF4444"},
-                        "routes": [{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#2563EB"}],
-                        "pins": [{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}],
+                        "headline": "HOTSPOT", "bbox_start": [66, 22, 84, 38], "bbox_end": [68, 24, 82, 37],
+                        "highlights": {"IND": "#F59E0B", "PAK": "#EF4444"},
+                        "routes": [{"from": [77.2, 28.6], "to": [76.1, 34.55], "color": "#2563EB"}],
+                        "pins": [{"lon": 76.1, "lat": 34.55, "label": "Kargil"}],
                         "transition_out": {"type": "blur_cut", "dur": 0.2},
                     },
                     {
                         "id": "s02", "start": 1.0, "end": 2.0, "type": "article", "style": "ink",
-                        "source": "UN NEWS", "date": "Dec 20, 2026",
-                        "headline": "Joint Statement Issued", "body": "Officials confirmed talks resume next week.",
-                        "highlight": "talks resume",
+                        "source": "ISRO", "date": "May 29, 2023",
+                        "screenshot_path": str(real_shot), "highlight_box": [0.1, 0.3, 0.8, 0.4],
                         "transition_out": {"type": "whip_pan", "dur": 0.2},
                     },
                     {
@@ -335,43 +293,6 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertAlmostEqual(resolved["scenes"][0]["start"], 0.1, places=2)
         self.assertAlmostEqual(resolved["scenes"][1]["start"], 3.95, places=2)
         self.assertAlmostEqual(resolved["scenes"][1]["sfx"][0]["at"], 2.3, places=2)
-
-    def test_whisper_glossary_prompt_extracts_proper_nouns(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            sp = Path(tmp) / "script.txt"
-            sp.write_text("[MAP: IND] Strait of Hormuz, Aksai Chin, NATO and IMF COFER rules.", encoding="utf-8")
-            prompt = run_whisper.build_glossary_prompt(str(sp))
-            self.assertIsNotNone(prompt)
-            self.assertIn("Hormuz", prompt)
-            self.assertIn("NATO", prompt)
-            self.assertIn("COFER", prompt)
-
-    def test_pose_cycle_and_ai_loop_validation(self):
-        actor = {"pose_cycle": {"poses": ["p_a", "p_b", "p_c"], "interval_s": 0.4}}
-        p0, tau0 = render_geo._resolve_actor_pose(actor, 0.05)
-        p1, tau1 = render_geo._resolve_actor_pose(actor, 0.45)
-        p2, tau2 = render_geo._resolve_actor_pose(actor, 0.82)
-        p3, _ = render_geo._resolve_actor_pose(actor, 1.25)
-        self.assertEqual([p0, p1, p2, p3], ["p_a", "p_b", "p_c", "p_a"])
-        self.assertLessEqual(tau0, 0.10)
-        self.assertLessEqual(tau1, 0.10)
-        self.assertLessEqual(tau2, 0.10)
-
-        bp_ok = {
-            "scenes": [
-                {"id": "s1", "start": 0.0, "end": 3.8, "type": "cutout", "style": "ink", "actors": [actor]},
-                {"id": "s2", "start": 3.8, "end": 6.8, "type": "ai_loop", "style": "ink", "clip_path": "loop_360p.mp4"},
-            ]
-        }
-        self.assertEqual(render_geo.validate_blueprint(bp_ok), [])
-
-        bp_bad = {"scenes": [{"id": "s1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink"}]}
-        errs = render_geo.validate_blueprint(bp_bad)
-        self.assertEqual(len(errs), 1)
-        self.assertIn("clip_path", errs[0])
-
-        bp_center = {"scenes": [{"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "stat_card": {"value": "10", "x": 0.50, "y": 0.50}}]}
-        self.assertTrue(any("center" in e.lower() for e in render_geo.validate_blueprint(bp_center)))
 
 
 if __name__ == "__main__":

@@ -1,24 +1,31 @@
 ---
 name: geo-designer
-description: Stages Channel 2 Colored 2D Ink Explainer geo_blueprint.json scenes combining the permanent recurring narrator (cast/narrator/), per-video dynamic colored ink cast, mandatory 2s cuts / 4s active camera holds (camera.keys + focus_target + angle variety + transitions + diegetic FX), offline India-accurate colored maps, highlighted article cards, and split panels (NO leader clips, NO lower-third credits).
+description: Stages Channel 2 Colored 2D Ink Explainer geo_blueprint.json scenes combining the permanent recurring narrator (cast/narrator/), per-video dynamic colored ink cast, strict literal visual matching (zero generic/empty-grid plates or misplaced FX), pixel-locked face-only lip-sync/blink variants, smart straight-vs-curved India-sovereign map routes, REAL Playwright article screenshots (zero fake text boxes), and mandatory 2s/4s pacing.
 ---
 # Geo Designer (Channel 2)
 
 Defer rules to `GEMINI.md`, `visual_style.md`, and `docs/SCHEMAS.md`.
 
-1. **Permanent Recurring Narrator + Per-Video Dynamic Cast:**
+1. **Permanent Recurring Narrator + Per-Video Dynamic Cast (ZERO Hand Movement on Lip-Sync/Blink):**
    - Reuse the permanent recurring narrator from `cast/narrator/` (`leader: "narrator"`) across every video.
    - Register episode-specific characters inside `projects/<slug>/cast/` via:
      `python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "..." --outfit "..." --appearance "..."`
-   - Generate Colored 2D Ink prompts (`--style ink`, bold `#111111` ink outlines + rich vibrant flat-plus-one-shadow colors — NOT plain B&W stickmen):
-     `python engine/cast_manager.py --project projects/<slug> prompts --leader <id> --style ink --bg white`
-2. **Mandatory `2.0s` Cut / `4.0s` Active-Hold Law:**
-   - Keep standard cuts **`<= 2.0s`**.
-   - Any shot holding **`2.0–4.0s`** MUST have active motion inside it: `camera.keys[]` (`zoom 1.0–3.2x`, `focus_target`), `pose_cycle` swaps, `path_move` (tankers/jets/props), animated map routes, `fx[]`, or `stat_card` reveal. Hard cap `4.0s` on `cutout`/`split` scenes.
-3. **Camera-Angle Variety, Transitions & Diegetic FX:**
-   - Rotate `camera_angle` across `eye_level`, `TOP_DOWN`, `OTS`, `CUTAWAY`, `low_angle`, `side_profile`, and `split_screen` (zero ping-pong reuse).
-   - Add smooth `transition_out` (`blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`) and HyperFrames continuous connectors (`red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`).
-   - Use diegetic `fx[]` (`pointer_label`, `spinning_clock`, `target_reticle`, `smoke_plume`, `recoil_blast`, `sweat_drops` on Gear 1–2 only) and grounded life (`shadow: true`, `plate_blur: "auto"`, `living_plate`).
-4. **NO `clip` scenes, NO official leader clips, NO lower-third source credits, NO deepfake speech.** Use `cutout`, `map`, `article`, `split`, `continuous`, and targeted `ai_loop` (`3s`, `360p`, `1 take` only, `Omni 1.2 Flash` — zero living leaders).
-5. **Maps & Anchors:** Always use `data/world_countries_ind_10m.geojson` (`style: "ink"` default). Anchor stat cards strictly **`top-right` / `bottom-right` ONLY** (never center), skip cheap repeated rubber stamps, and attach `"at_word"` / `"at_phrase"` triggers for `tools/anchor_words.py`.
+   - **STRICT LIP-SYNC & BLINK LOCK:** `_talk` and `_blink` variants MUST ONLY change the mouth (for `_talk`) or ONLY change the eyes (for `_blink`) — **ZERO hand, arm, finger, or torso movement**. Always import them with `--base-pose` so `cast_manager.py` pixel-locks the body/hands below the neck, and NEVER map a `_talk` pose from a different body stance onto `pointing` or `smirk`.
+2. **Literal Story-Matched Visuals & Props (HARD RULE):**
+   - Every plate MUST literally illustrate the spoken line (e.g., *"Every phone in India trusts an American satellite"* → show a smartphone GPS map + orbiting satellite over India, **NOT** an empty cafe exterior; *"Indian soldier requesting GPS in Kargil"* → show a freezing mountain command tent/ridge, **NOT** an ISRO coastal rocket launch control room).
+   - **Zero Empty Grid Backdrops:** Never leave the narrator standing on a blank grid for multiple scenes when the script is describing concrete tech/events.
+   - **Literal FX Only:** Use `target_reticle` strictly on military/chokepoint/satellite targets (NEVER on a coffee shop or scooter).
+3. **Real Playwright Article Screenshots ONLY (Fake Boxes BANNED):**
+   - **NEVER** create fake typed-out white rectangular article boxes.
+   - Capture every `[ARTICLE:]` receipt directly from the verified source URL using:
+     `python engine/article_clip.py capture-url "<URL>" --highlight "<exact phrase>" --out projects/<slug>/articles/<id>.png`
+   - Reference that real `screenshot_path` inside `type: "article"` scenes (`render_geo.py --validate-only` hard-blocks missing `screenshot_path`).
+4. **Smart Map Routing (`map_engine.py`):**
+   - Domestic overland routes default to **clean straight lines** (`curve: "straight"` — no forced ovals!).
+   - Use `curve: "arc"` or `waypoints[]` **ONLY** when routing around a landmass/peninsula or across open ocean.
+   - Domestic `IND -> IND` routes automatically stay strictly inside `IND` and NEVER cross Pakistan or hostile territory.
+5. **Hard Anti-Repetition & Mandatory `2.0s` / `4.0s` Pacing:**
+   - Max **2 scenes** per plate in Shorts (`<= 65s`), max **3** in long-form; zero back-to-back duplicate `(plate, camera_angle)`.
+   - Keep standard cuts **`<= 2.0s`**; active-motion holds **`<= 4.0s`** (`camera.keys[]`, `pose_cycle`, `speaking_windows`, `path_move`, `fx[]`, `stat_card`).
+   - Rotate `camera_angle` across `eye_level`, `TOP_DOWN`, `OTS`, `CUTAWAY`, `low_angle`, `side_profile`, and `split_screen`; anchor stat cards strictly **`top-right` / `bottom-right` ONLY**; zero `clip` scenes, zero lower-thirds, zero deepfakes.
 6. Pass `geo_blueprint.json` to `geo-shot-list-gatekeeper` before TTS/render.

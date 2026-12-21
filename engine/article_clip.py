@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-article_clip.py - Compact, high-craft editorial article receipt cards for Channel 2.
+article_clip.py - Real Playwright Automated Article Screenshot Capture & Highlighter for Channel 2.
 
-Renders crisp paper-style news clippings tightly fitted to their content (zero wasted empty
-whitespace) with animated yellow highlighter sweeps and bold ink framing.
-NOTE: Official leader video/audio clips, lower-third source credit bars, and
-deepfake AI leader speech are intentionally disabled per Channel 2 policy.
+Fake typed-out rectangular article boxes are REMOVED. Every article receipt in Channel 2
+must be a REAL webpage screenshot captured automatically via Playwright Chromium from a
+verified source URL, with an animated yellow highlighter sweep over the real headline/quote.
 
 CLI:
-  python engine/article_clip.py article-card --source "Reuters" --date "Dec 20, 2026" \
-      --headline "..." --body "..." --highlight "key phrase" --out card.png
+  python engine/article_clip.py capture-url "https://www.isro.gov.in/..." \
+      --highlight "7-satellite regional network" --out projects/<slug>/articles/isro.png
+  python engine/article_clip.py article-card --screenshot projects/<slug>/articles/isro.png \
+      --source "ISRO" --highlight-box 0.12,0.34,0.78,0.42 --out card.png
 """
 from __future__ import annotations
 
 import argparse
-import re
-import textwrap
+import json
 from pathlib import Path
 
 import numpy as np
@@ -39,7 +39,6 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
         else [
             Path("C:/Windows/Fonts/arial.ttf"),
             Path("C:/Windows/Fonts/segoeui.ttf"),
-            Path("C:/Windows/Fonts/georgia.ttf"),
             Path("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"),
             Path("/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf"),
             Path("/System/Library/Fonts/Supplemental/Arial.ttf"),
@@ -55,172 +54,233 @@ def _load_font(size: int, bold: bool = True) -> ImageFont.FreeTypeFont | ImageFo
     return ImageFont.load_default()
 
 
+def capture_article_screenshot(
+    url: str,
+    out_path: Path | str,
+    highlight_phrase: str = "",
+    viewport_w: int = 1280,
+    viewport_h: int = 800,
+    timeout_ms: int = 25000,
+) -> dict:
+    """Use Playwright Chromium to capture a real webpage screenshot and locate highlight_phrase in the DOM.
+
+    Returns dict: {"screenshot_path", "url", "highlight_phrase", "highlight_box": [u0,v0,u1,v1] | None}.
+    """
+    from playwright.sync_api import sync_playwright
+
+    out_p = Path(out_path)
+    out_p.parent.mkdir(parents=True, exist_ok=True)
+    highlight_box: list[float] | None = None
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        try:
+            ctx = browser.new_context(
+                viewport={"width": viewport_w, "height": viewport_h},
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                    "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                ),
+            )
+            page = ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            page.wait_for_timeout(1200)
+
+            # Dismiss common cookie banners / fixed popups cleanly
+            page.evaluate(
+                """() => {
+                    const selectors = [
+                        '[id*="cookie" i]', '[class*="cookie" i]', '[id*="consent" i]',
+                        '[class*="consent" i]', '[class*="paywall" i]', '[class*="modal-backdrop" i]',
+                        '[aria-label*="cookie" i]', '.onetrust-pc-dark-filter', '#onetrust-banner-sdk'
+                    ];
+                    for (const sel of selectors) {
+                        document.querySelectorAll(sel).forEach(el => {
+                            const st = window.getComputedStyle(el);
+                            if (st.position === 'fixed' || st.position === 'sticky' || parseInt(st.zIndex || '0') > 50) {
+                                el.remove();
+                            }
+                        });
+                    }
+                }"""
+            )
+
+            # Locate highlight_phrase in real DOM text nodes, scroll it cleanly into upper-mid view, and measure box
+            if highlight_phrase.strip():
+                box = page.evaluate(
+                    """(phrase) => {
+                        const target = phrase.trim().toLowerCase();
+                        if (!target) return null;
+                        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+                        let node;
+                        while ((node = walker.nextNode())) {
+                            const txt = (node.nodeValue || '').toLowerCase();
+                            const idx = txt.indexOf(target);
+                            if (idx >= 0) {
+                                const range = document.createRange();
+                                range.setStart(node, idx);
+                                range.setEnd(node, idx + target.length);
+                                const el = node.parentElement;
+                                if (el) el.scrollIntoView({block: 'center', inline: 'nearest'});
+                                const rect = range.getBoundingClientRect();
+                                if (rect.width > 4 && rect.height > 4) {
+                                    return {
+                                        x0: rect.left / window.innerWidth,
+                                        y0: rect.top / window.innerHeight,
+                                        x1: rect.right / window.innerWidth,
+                                        y1: rect.bottom / window.innerHeight
+                                    };
+                                }
+                            }
+                        }
+                        return null;
+                    }""",
+                    highlight_phrase,
+                )
+                if isinstance(box, dict):
+                    highlight_box = [
+                        round(max(0.0, min(1.0, float(box["x0"]))), 4),
+                        round(max(0.0, min(1.0, float(box["y0"]))), 4),
+                        round(max(0.0, min(1.0, float(box["x1"]))), 4),
+                        round(max(0.0, min(1.0, float(box["y1"]))), 4),
+                    ]
+
+            page.screenshot(path=str(out_p), full_page=False)
+        finally:
+            browser.close()
+
+    meta = {
+        "screenshot_path": str(out_p),
+        "url": url,
+        "highlight_phrase": highlight_phrase,
+        "highlight_box": highlight_box,
+    }
+    meta_p = out_p.with_suffix(".json")
+    meta_p.write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
+    return meta
+
+
 def render_article_card(
     W: int,
     H: int,
     source: str,
-    headline: str,
-    body: str,
+    headline: str = "",
+    body: str = "",
     date_str: str = "",
     highlight_phrase: str = "",
     progress: float = 1.0,
-    style: str = "style1",
+    style: str = "ink",
     screenshot_path: str | None = None,
     highlight_box: list[float] | None = None,
 ) -> np.ndarray:
-    """Render an RGB HxWx3 compact editorial news-clipping frame with animated highlight sweep."""
-    bg_col = (22, 32, 46) if style != "style3" else (14, 16, 22)
+    """Composite a REAL Playwright-captured article screenshot onto an editorial backdrop with animated highlight sweep.
+
+    Fake text-only rectangular boxes are disabled; screenshot_path must point to a real image file.
+    """
+    if not screenshot_path or not Path(screenshot_path).is_file():
+        raise FileNotFoundError(
+            f"Real article screenshot required (fake generated article boxes are banned). "
+            f"Capture one first via: python engine/article_clip.py capture-url <URL> --out <path>. "
+            f"Got screenshot_path={screenshot_path!r}"
+        )
+
+    bg_col = (242, 236, 214) if style == "ink" else ((14, 16, 22) if style == "style3" else (22, 32, 46))
     accent = (37, 99, 235) if style != "style3" else (220, 38, 38)
-    hl_col = (255, 230, 25, 190) if style != "style3" else (255, 196, 61, 200)
+    hl_col = (255, 230, 25, 165)
 
     img = Image.new("RGB", (W, H), bg_col)
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # Subtle editorial desk grid backdrop
+    # Subtle editorial grid backdrop
     step = max(48, W // 20)
-    grid_col = (255, 255, 255, 12) if style != "style3" else (239, 68, 68, 16)
+    grid_col = (26, 26, 26, 16) if style == "ink" else (255, 255, 255, 12)
     for gx in range(0, W, step):
         draw.line([(gx, 0), (gx, H)], fill=grid_col, width=1)
     for gy in range(0, H, step):
         draw.line([(0, gy), (W, gy)], fill=grid_col, width=1)
 
-    mx = int(W * 0.11)
-    card_w = W - 2 * mx
-    pad_in_x = int(W * 0.045)
-    max_w = card_w - 2 * pad_in_x
+    # Load real webpage screenshot and scale cleanly inside safe margins above subtitles
+    shot = Image.open(screenshot_path).convert("RGB")
+    max_w = int(W * 0.82)
+    max_h = int(H * (0.60 if H > W else 0.70))
+    scale = min(max_w / max(1, shot.width), max_h / max(1, shot.height))
+    nw, nh = max(32, int(round(shot.width * scale))), max(32, int(round(shot.height * scale)))
+    shot_r = shot.resize((nw, nh), Image.Resampling.LANCZOS)
 
-    src_font = _load_font(max(20, int(H * 0.026)), bold=True)
-    dfont = _load_font(max(18, int(H * 0.022)), bold=False)
-    hfont = _load_font(max(30, int(H * 0.046)), bold=True)
-    bfont = _load_font(max(24, int(H * 0.034)), bold=False)
-    ffont = _load_font(max(15, int(H * 0.019)), bold=True)
+    sx = (W - nw) // 2
+    sy = max(int(H * 0.06), int(H * 0.43) - nh // 2)
+    if sy + nh > int(H * 0.80):
+        sy = max(int(H * 0.04), int(H * 0.80) - nh)
 
-    src_label = source.upper()
-    sbb = draw.textbbox((0, 0), src_label, font=src_font)
-    sw, sh = sbb[2] - sbb[0], sbb[3] - sbb[1]
+    # Crisp ink browser-clipping frame + offset shadow
+    pad = 8
+    draw.rounded_rectangle([sx - pad + 12, sy - pad + 14, sx + nw + pad + 12, sy + nh + pad + 14], radius=12, fill=(10, 14, 22, 145))
+    draw.rounded_rectangle([sx - pad, sy - pad, sx + nw + pad, sy + nh + pad], radius=12, fill=(255, 255, 255, 255), outline=(17, 17, 17, 255), width=4)
+    img.paste(shot_r, (sx, sy))
 
-    h_chars = max(18, int(max_w / (H * 0.0245)))
-    h_lines = textwrap.wrap(headline, width=h_chars)[:3]
-    h_line_h = int(H * 0.060)
-
-    b_chars = max(24, int(max_w / (H * 0.0175)))
-    b_lines = textwrap.wrap(body, width=b_chars)[:7]
-    b_line_h = int(H * 0.056)
-
-    has_shot = bool(screenshot_path and Path(screenshot_path).is_file())
-    content_h = (
-        14                                      # top accent bar
-        + int(H * 0.040)                        # top padding
-        + sh + 16                               # source pill
-        + int(H * 0.036)                        # gap
-        + len(h_lines) * h_line_h               # headline lines
-        + int(H * 0.024)                        # divider gap
-        + (int(H * 0.34) if has_shot else max(b_line_h, len(b_lines) * b_line_h))
-        + int(H * 0.040)                        # bottom gap
-        + int(H * 0.042)                        # footer attribution bar
-    )
-    # Keep card cleanly above the bottom subtitle safe zone
-    max_card_h = int(H * 0.72)
-    card_h = max(int(H * 0.38), min(max_card_h, content_h))
-    center_y = int(H * 0.44)
-    y0 = max(int(H * 0.06), center_y - card_h // 2)
-    y1 = min(int(H * 0.80), y0 + card_h)
-    card_box = [mx, y0, W - mx, y1]
-
-    # Crisp offset ink shadow + warm paper clipping with bold ink border
-    draw.rounded_rectangle([card_box[0] + 12, card_box[1] + 16, card_box[2] + 12, card_box[3] + 16], radius=14, fill=(6, 8, 12, 165))
-    draw.rounded_rectangle(card_box, radius=14, fill=(253, 250, 231, 255), outline=(17, 17, 17, 255), width=4)
-    draw.rectangle([card_box[0] + 2, card_box[1] + 2, card_box[2] - 2, card_box[1] + 14], fill=(*accent, 255))
-
-    pad_x = card_box[0] + pad_in_x
-    cur_y = card_box[1] + 14 + int(H * 0.034)
-
-    # Source pill + date inside the card
-    draw.rounded_rectangle([pad_x, cur_y, pad_x + sw + 28, cur_y + sh + 14], radius=6, fill=(*accent, 255))
-    draw.text((pad_x + 14, cur_y + 5), src_label, font=src_font, fill=(255, 255, 255, 255))
-    if date_str:
-        draw.text((pad_x + sw + 44, cur_y + 7), date_str, font=dfont, fill=(75, 82, 94, 255))
-    cur_y += sh + int(H * 0.040)
-
-    # Headline
-    for line in h_lines:
-        draw.text((pad_x, cur_y), line, font=hfont, fill=(17, 17, 17, 255))
-        cur_y += h_line_h
-
-    cur_y += int(H * 0.008)
-    draw.line([(pad_x, cur_y), (card_box[2] - pad_in_x, cur_y)], fill=(195, 190, 172, 255), width=2)
-    cur_y += int(H * 0.026)
-
-    footer_y = card_box[3] - int(H * 0.044)
-    if has_shot:
-        shot = Image.open(screenshot_path).convert("RGB")
-        avail_h = max(40, (footer_y - cur_y) - int(H * 0.02))
-        scale = min(max_w / shot.width, avail_h / shot.height)
-        nw, nh = max(1, int(shot.width * scale)), max(1, int(shot.height * scale))
-        shot = shot.resize((nw, nh), Image.Resampling.LANCZOS)
-        sx = pad_x + (max_w - nw) // 2
-        img.paste(shot, (sx, cur_y))
-        if highlight_box and len(highlight_box) == 4:
-            u = max(0.0, min(1.0, (progress - 0.15) / 0.55))
-            hx0 = sx + highlight_box[0] * nw
-            hy0 = cur_y + highlight_box[1] * nh
-            hx1 = hx0 + (highlight_box[2] - highlight_box[0]) * nw * u
-            hy1 = cur_y + highlight_box[3] * nh
+    # Animated yellow highlighter sweep over real DOM highlight_box (if provided or saved in sidecar .json)
+    hbox = highlight_box
+    if hbox is None:
+        sidecar = Path(screenshot_path).with_suffix(".json")
+        if sidecar.is_file():
+            try:
+                hbox = json.loads(sidecar.read_text(encoding="utf-8")).get("highlight_box")
+            except Exception:
+                hbox = None
+    if hbox and len(hbox) == 4:
+        u = max(0.0, min(1.0, (progress - 0.12) / 0.52))
+        hx0 = sx + float(hbox[0]) * nw - 4
+        hy0 = sy + float(hbox[1]) * nh - 2
+        hx1 = hx0 + (float(hbox[2]) - float(hbox[0])) * nw * u + 8
+        hy1 = sy + float(hbox[3]) * nh + 2
+        if hx1 > hx0 and hy1 > hy0:
             draw.rectangle([hx0, hy0, hx1, hy1], fill=hl_col)
-    else:
-        # Subtle editorial left quote bar beside body lines
-        if b_lines:
-            bar_bot = min(footer_y - 10, cur_y + len(b_lines) * b_line_h - 6)
-            draw.rectangle([pad_x, cur_y + 2, pad_x + 5, bar_bot], fill=(*accent, 220))
-        bx = pad_x + 18
-        hl_low = highlight_phrase.strip().lower()
-        u = max(0.0, min(1.0, (progress - 0.12) / 0.55))
-        for line in b_lines:
-            if cur_y + b_line_h > footer_y - 4:
-                break
-            if hl_low and any(tok in line.lower() for tok in re.split(r"\s+", hl_low) if len(tok) >= 4):
-                m_idx = line.lower().find(hl_low)
-                if m_idx >= 0:
-                    pre = line[:m_idx]
-                    mid = line[m_idx:m_idx + len(hl_low)]
-                    x_pre = draw.textlength(pre, font=bfont)
-                    x_mid = draw.textlength(mid, font=bfont)
-                    draw.rectangle([bx + x_pre - 4, cur_y - 2, bx + x_pre + x_mid * u + 4, cur_y + int(H * 0.044)], fill=hl_col)
-                else:
-                    lw = draw.textlength(line, font=bfont)
-                    draw.rectangle([bx - 4, cur_y - 2, bx + lw * u + 4, cur_y + int(H * 0.044)], fill=hl_col)
-            draw.text((bx, cur_y), line, font=bfont, fill=(28, 32, 40, 255))
-            cur_y += b_line_h
 
-    # Clean bottom source footer bar inside clipping
-    draw.line([(pad_x, footer_y - 6), (card_box[2] - pad_in_x, footer_y - 6)], fill=(215, 210, 194, 255), width=1)
-    footer_txt = f"VERIFIED SOURCE: {src_label}" + (f"  •  {date_str.upper()}" if date_str else "")
-    draw.text((pad_x, footer_y + 2), footer_txt, font=ffont, fill=(100, 106, 118, 255))
+    # Compact source pill tucked cleanly on top-left corner of the real screenshot
+    if source:
+        sfont = _load_font(max(16, int(H * 0.022)), bold=True)
+        lbl = source.upper() + (f" · {date_str.upper()}" if date_str else "")
+        bb = draw.textbbox((0, 0), lbl, font=sfont)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        px, py = sx + 10, max(10, sy - th - 22)
+        draw.rounded_rectangle([px, py, px + tw + 24, py + th + 12], radius=6, fill=(*accent, 255), outline=(17, 17, 17, 255), width=2)
+        draw.text((px + 12, py + 5), lbl, font=sfont, fill=(255, 255, 255, 255))
 
     return np.asarray(img, dtype=np.uint8)
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Highlighted Article Card Helper")
+    ap = argparse.ArgumentParser(description="Channel 2 Real Playwright Article Screenshot Capture & Renderer")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_art = sub.add_parser("article-card", help="Render highlighted article card PNG")
+    p_cap = sub.add_parser("capture-url", help="Capture a real webpage screenshot via Playwright Chromium")
+    p_cap.add_argument("url", help="Verified article or official gov/UN URL")
+    p_cap.add_argument("--highlight", default="", help="Exact phrase to locate and record highlight_box in DOM")
+    p_cap.add_argument("--out", required=True, help="Output PNG path")
+    p_cap.add_argument("--viewport", default="1280x800", help="Browser viewport WxH (default 1280x800)")
+
+    p_art = sub.add_parser("article-card", help="Render real article screenshot frame PNG")
+    p_art.add_argument("--screenshot", required=True, help="Path to real Playwright-captured article PNG")
     p_art.add_argument("--source", required=True)
-    p_art.add_argument("--headline", required=True)
-    p_art.add_argument("--body", default="")
     p_art.add_argument("--date", default="")
-    p_art.add_argument("--highlight", default="")
-    p_art.add_argument("--style", default="style1", choices=["ink", "style1", "style3"])
+    p_art.add_argument("--highlight-box", default=None, help="Optional normalized u0,v0,u1,v1 highlight rect")
+    p_art.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_art.add_argument("--size", default="1920x1080")
     p_art.add_argument("--out", required=True)
 
     args = ap.parse_args()
-    W, H = (int(x) for x in args.size.lower().split("x"))
+    if args.cmd == "capture-url":
+        vw, vh = (int(x) for x in args.viewport.lower().split("x"))
+        meta = capture_article_screenshot(args.url, args.out, highlight_phrase=args.highlight, viewport_w=vw, viewport_h=vh)
+        print(json.dumps(meta, indent=2))
+        return 0
     if args.cmd == "article-card":
-        arr = render_article_card(W, H, args.source, args.headline, args.body, args.date, args.highlight, style=args.style)
+        W, H = (int(x) for x in args.size.lower().split("x"))
+        hbox = [float(x) for x in args.highlight_box.split(",")] if args.highlight_box else None
+        arr = render_article_card(W, H, args.source, date_str=args.date, style=args.style, screenshot_path=args.screenshot, highlight_box=hbox)
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(arr).save(args.out)
-        print(f"Wrote article card -> {args.out}")
+        print(f"Wrote real article frame -> {args.out}")
     return 0
 
 

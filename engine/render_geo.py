@@ -5,16 +5,17 @@ render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolit
 Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft from change-:
   - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
   - Permanent recurring Narrator (cast/narrator/) + per-video dynamic cast (projects/<slug>/cast/)
-  - Lightweight acting life: Whisper-synced / speaking_windows lip-sync (talk_pose), drawn blinking
-    (blink_pose + blink_times / blink_interval_s), and subtle feet-locked speaking torso emphasis
+  - Strict body-locked acting life: Whisper-synced / speaking_windows lip-sync (ONLY exact
+    <base_pose>_talk — NEVER falls back to a different pose's hands!), drawn blinking (ONLY exact
+    <base_pose>_blink), and subtle feet-locked speaking torso emphasis
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds + hard plate anti-repetition caps
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
   - Smooth scene transitions (cut, crossfade, blur_cut, whip_pan, whip_blur, zoom_in, zoom_out, flash_cut, paper_rip, smoke_wipe)
   - Grounded life (eval_grounded_breathing, composite_directional_shadow, apply_subject_dof_blur, living_plate warp)
   - Diegetic explainer FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_plume, recoil_blast, sweat_drops)
-  - Offline India-accurate animated maps (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside IND)
-  - Compact highlighted editorial article cards + 2-way split panels + targeted 3s 360p ai_loop + continuous HyperFrames inserts
+  - Offline India-accurate animated maps (straight routes by default, sovereign-safe, Aksai Chin & PoK inside IND)
+  - REAL Playwright-captured article screenshots ONLY (fake rectangular article boxes are hard-banned!)
   - Built-in validation + stale-output cleanup + FFmpeg stream-integrity check
 
 CLI:
@@ -244,7 +245,6 @@ def validate_blueprint(bp: dict) -> list[str]:
         has_cam = _has_camera_motion(s)
         has_fx = bool(s.get("fx"))
 
-        # Mandatory pacing rule: <= 2.0s static cut, <= 4.0s active-motion hold on cutout/split scenes
         if stype == "cutout":
             actors = s.get("actors") or []
             has_actor_motion = _validate_actors_style(sid, actors, style, errs)
@@ -279,13 +279,18 @@ def validate_blueprint(bp: dict) -> list[str]:
         elif stype == "article":
             if not str(s.get("source") or "").strip():
                 errs.append(f"[{sid}] Article scene missing required 'source' attribution.")
+            if not str(s.get("screenshot_path") or "").strip():
+                errs.append(
+                    f"[{sid}] Article scene requires real Playwright 'screenshot_path' "
+                    "(fake rectangular text-only article boxes are banned — run engine/article_clip.py capture-url)."
+                )
         elif stype == "continuous":
             has_clip = bool(s.get("clip_path"))
             has_spec = isinstance(s.get("continuous_spec"), dict)
             if not has_clip and not has_spec:
                 errs.append(f"[{sid}] 'continuous' scene requires either 'clip_path' (pre-rendered insert MP4) or 'continuous_spec' (dict).")
             elif has_spec:
-                import render_continuous  # local import avoids hard startup cost when unused
+                import render_continuous
                 for ce in render_continuous.validate_spec(s["continuous_spec"]):
                     errs.append(f"[{sid}] continuous_spec: {ce}")
         elif stype == "clip":
@@ -413,14 +418,7 @@ def _is_actor_speaking(
     global_t: float,
     subs: list[dict] | None = None,
 ) -> tuple[bool, bool, float]:
-    """Return (is_speaking, mouth_open, beat_tau_s) from explicit speaking_windows or Whisper subtitles.
-
-    - Explicit `speaking_windows: [[t0, t1], ...]` (local scene seconds) toggles mouth open/closed
-      on a crisp syllable cadence (`0.14s`) strictly inside those windows.
-    - Otherwise, when `lip_sync: true` (or default for `leader == "narrator"` with subtitles present),
-      locks directly to active Whisper words matching `actor["speaker"]` (default `"host"` for narrator)
-      so cameo voices never move the host's mouth and pauses snap closed immediately.
-    """
+    """Return (is_speaking, mouth_open, beat_tau_s) from explicit speaking_windows or Whisper subtitles."""
     wins = actor.get("speaking_windows")
     if isinstance(wins, list) and wins:
         for w in wins:
@@ -454,7 +452,6 @@ def _is_actor_speaking(
                 if w_spk == actor_spk:
                     dur_w = max(0.04, we - ws)
                     tau = global_t - ws
-                    # Open during the first ~72% of each spoken word, briefly close between syllables
                     mouth_open = (tau / dur_w) <= 0.72
                     return True, mouth_open, tau
                 return False, False, 999.0
@@ -477,7 +474,6 @@ def _is_blinking(actor: dict, local_t: float) -> bool:
         interval = 3.2
     if interval is not None:
         iv = max(1.2, float(interval))
-        # Delay first blink past 1.3s so Frame 0 never opens with closed eyes
         if local_t >= 1.3:
             phase = (local_t - 1.3) % iv
             return phase <= blink_dur
@@ -492,7 +488,12 @@ def _resolve_acting_pose_path(
     mouth_open: bool,
     blinking: bool,
 ) -> Path | None:
-    """Resolve optional blink/talk PNG variants cleanly without breaking when a variant PNG doesn't exist."""
+    """Resolve STRICT SAME-STANCE blink/talk PNG variants ONLY.
+
+    CRITICAL: NEVER fall back from `pointing` or `smirk` (crossed arms) to `explaining_talk`
+    or `neutral_blink`! That caused hands/arms to teleport mid-sentence. Only swap when the
+    EXACT matching `<base_pose>_talk` / `<base_pose>_blink` (or explicit `talk_pose`/`blink_pose`) exists.
+    """
     leader = actor.get("leader", "")
     pose_paths = actor.get("pose_paths") or {}
 
@@ -506,16 +507,16 @@ def _resolve_acting_pose_path(
             return cast_manager.resolve_pose_path(leader, scene_style, pose_name, cast_dir=cast_dir, allow_fallback=False)
         return None
 
-    # 1. Drawn blink takes priority on the exact 0.12s blink beat (only if PNG exists)
+    # 1. Drawn blink (exact same-stance match ONLY)
     if blinking:
-        for cand in (actor.get("blink_pose"), f"{base_pose}_blink", "neutral_blink"):
+        for cand in (actor.get("blink_pose"), f"{base_pose}_blink"):
             hit = _try_exact(cand)
             if hit is not None:
                 return hit
 
-    # 2. Word-synced / speaking_windows open-mouth pose (only if PNG exists)
+    # 2. Lip-sync open-mouth (exact same-stance match ONLY)
     if mouth_open:
-        for cand in (actor.get("talk_pose"), f"{base_pose}_talk", "explaining_talk"):
+        for cand in (actor.get("talk_pose"), f"{base_pose}_talk"):
             hit = _try_exact(cand)
             if hit is not None:
                 return hit
@@ -655,7 +656,6 @@ def _paste_actor(
     if actor.get("breathing", True) and not isinstance(pm, dict):
         _, sx_b, sy_b = procedural_fx.eval_grounded_breathing(local_t)
 
-    # Subtle feet-locked speaking torso emphasis (1.5% vertical pulse on active word/syllable beats)
     sx_emp, sy_emp = 1.0, 1.0
     if actor.get("torso_emphasis", True) and is_speaking and not isinstance(pm, dict) and 0.0 <= speak_tau <= 0.14:
         e_pulse = math.sin(math.pi * (speak_tau / 0.14))
@@ -863,7 +863,7 @@ def _render_scene_rgb(
             date_str=scene.get("date", ""),
             highlight_phrase=scene.get("highlight", ""),
             progress=u,
-            style="style3" if style == "style3" else "style1",
+            style=style,
             screenshot_path=scene.get("screenshot_path"),
             highlight_box=scene.get("highlight_box"),
         )
@@ -998,7 +998,6 @@ def render_video(bp: dict, out_path: Path) -> Path:
             scene = scenes[s_idx]
             rgb = _render_scene_rgb(scene, gt, W, H, fps, font_path, sprite_cache, plate_cache, continuous_cache, cast_dir, subs=subs)
 
-            # Optional smooth transition_out into the next scene
             tr_out = scene.get("transition_out")
             if isinstance(tr_out, dict) and s_idx + 1 < len(scenes):
                 ttype = str(tr_out.get("type") or "cut").lower()
@@ -1028,7 +1027,6 @@ def render_video(bp: dict, out_path: Path) -> Path:
         if render_completed and rc != 0:
             raise RuntimeError(f"FFmpeg encode failed (exit {rc}): {stderr}")
 
-    # Stream integrity verification
     chk = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out_path), "-f", "null", "-"], capture_output=True, text=True)
     if chk.returncode != 0 or (chk.stderr or "").strip():
         raise RuntimeError(f"Stream integrity check failed: {chk.stderr}")

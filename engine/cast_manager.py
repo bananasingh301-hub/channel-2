@@ -4,18 +4,19 @@ cast_manager.py - Permanent Recurring Narrator + Per-Video Dynamic Cast Manager 
 
 Architecture:
   - Permanent Recurring Narrator: stored globally in `cast/narrator/` (same host in EVERY video),
-    including reusable lip-sync (`explaining_talk`) and drawn-blink (`neutral_blink`) acting variants.
+    including strictly body-locked lip-sync (`<pose>_talk`) and drawn-blink (`<pose>_blink`) variants.
   - Per-Video Dynamic Cast: episode-specific leaders, diplomats, analysts, and archetypes live
     inside `projects/<slug>/cast/<leader>/<style>/<pose>.png` (NO bloated global cast list).
-  - Unified Art Style: Colored 2D Ink Explainer (bold #111111 ink outlines, vibrant flat-plus-one-shadow
-    color fills, expressive simple eyes/mouths — never plain B&W stickmen, never mixed anime/DSLR).
+  - Pixel-Locked Acting Variants (`lock_acting_variant`): when importing any `_talk` or `_blink`
+    cutout with `--base-pose <base.png>`, locks 100% of body/arm/hand pixels below the neck to the
+    exact base pose so hands NEVER twitch or jump during lip-sync or blinking.
 
 CLI:
   python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "Name" --outfit "..." --appearance "..."
   python engine/cast_manager.py --project projects/<slug> list
   python engine/cast_manager.py --project projects/<slug> missing --leaders narrator <id>
   python engine/cast_manager.py prompts --leader narrator --style ink
-  python engine/cast_manager.py --project projects/<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
+  python engine/cast_manager.py import-cutout raw_talk.png --leader narrator --style ink --pose explaining_talk --base-pose cast/narrator/ink/explaining.png --bg white
 """
 from __future__ import annotations
 
@@ -153,6 +154,25 @@ def resolve_pose_path(
     return None
 
 
+def lock_acting_variant(base_rgba: np.ndarray, variant_rgba: np.ndarray, face_cutoff_frac: float = 0.36) -> np.ndarray:
+    """Freeze 100% of body, arms, and hands below the neck from base_rgba onto a _talk/_blink variant.
+
+    Guarantees ZERO hand or arm movement during lip-sync or blinking even if the image generator shifted fingers.
+    """
+    bh, bw = base_rgba.shape[:2]
+    if variant_rgba.shape[:2] != (bh, bw):
+        var_im = Image.fromarray(variant_rgba, mode="RGBA").resize((bw, bh), Image.Resampling.LANCZOS)
+        var = np.asarray(var_im, dtype=np.uint8)
+    else:
+        var = variant_rgba.copy()
+
+    out = base_rgba.copy()
+    cut_y = max(1, min(bh - 1, int(round(bh * face_cutoff_frac))))
+    # Keep only the head/face band from variant; freeze neck/shoulders/torso/arms/hands strictly from base
+    out[:cut_y, :, :] = var[:cut_y, :, :]
+    return out
+
+
 def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, bg: str = "white") -> str:
     style_desc = STYLE_PREFIXES.get(style, STYLE_PREFIXES["ink"])
     bg_desc = (
@@ -163,29 +183,41 @@ def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, b
     pose_low = pose.lower()
     if pose_low.endswith("_talk") or pose_low == "talk":
         base_pose = pose_low.removesuffix("_talk").replace("_", " ") or "explaining"
-        pose_desc = (
-            f"{base_pose} pose with mouth cleanly open mid-speech, keeping the EXACT same head angle, "
-            f"body proportions, outfit, and stance as Pose 0 (reference_image lock)"
+        return (
+            f"PIXEL-LOCKED LIP-SYNC EDIT of the reference image ({leader_cfg['display_name']}, {base_pose} pose). "
+            f"CHANGE ONLY THE MOUTH to cleanly open mid-speech. "
+            f"STRICTLY FREEZE EVERYTHING ELSE: ZERO hand movement, ZERO finger changes, ZERO arm movement, "
+            f"ZERO shoulder/torso shift, ZERO head tilt, identical outfit ({leader_cfg['outfit_lock']}), "
+            f"identical camera framing and margins. {style_desc}. {bg_desc}."
         )
-    elif pose_low.endswith("_blink") or pose_low == "blink":
+    if pose_low.endswith("_blink") or pose_low == "blink":
         base_pose = pose_low.removesuffix("_blink").replace("_", " ") or "neutral"
-        pose_desc = (
-            f"{base_pose} pose with eyes gently closed in a natural blink and relaxed closed mouth, "
-            f"keeping the EXACT same head angle, body proportions, outfit, and stance as Pose 0 (reference_image lock)"
+        return (
+            f"PIXEL-LOCKED EYE-BLINK EDIT of the reference image ({leader_cfg['display_name']}, {base_pose} pose). "
+            f"CHANGE ONLY THE EYES to gently closed in a natural blink. "
+            f"STRICTLY FREEZE EVERYTHING ELSE: ZERO hand movement, ZERO arm movement, ZERO torso/shoulder shift, "
+            f"ZERO head tilt, identical mouth and outfit ({leader_cfg['outfit_lock']}), "
+            f"identical camera framing and margins. {style_desc}. {bg_desc}."
         )
-    else:
-        pose_desc = f"{pose.replace('_', ' ')} pose"
 
     return (
         f"Full-body head-to-toe character cutout of {leader_cfg['display_name']}, "
         f"wearing {leader_cfg['outfit_lock']}. Appearance lock: {leader_cfg['appearance_lock']}. "
-        f"Pose and expression: {pose_desc}. "
+        f"Pose and expression: {pose.replace('_', ' ')} pose. "
         f"{style_desc}. Centered with generous margin all around (zero cropping of head, hands, or feet), "
         f"{bg_desc}."
     )
 
 
-def import_cutout(src: Path, leader: str, style: str, pose: str, bg: str = "white", cast_dir: Path | str | None = None) -> Path:
+def import_cutout(
+    src: Path,
+    leader: str,
+    style: str,
+    pose: str,
+    bg: str = "white",
+    cast_dir: Path | str | None = None,
+    base_pose_path: Path | None = None,
+) -> Path:
     lid = leader.lower()
     st = (style or "ink").lower()
     ps = (pose or "neutral").lower()
@@ -202,6 +234,19 @@ def import_cutout(src: Path, leader: str, style: str, pose: str, bg: str = "whit
         out_path = NARRATOR_CAST_DIR / st / f"{ps}.png"
     else:
         out_path = resolve_cast_dir(cast_dir) / lid / st / f"{ps}.png"
+
+    # Auto-lock body/hands for _talk and _blink variants against their matching base pose if available
+    if ps.endswith(("_talk", "_blink")):
+        bp = base_pose_path
+        if bp is None:
+            stem_base = ps.removesuffix("_talk").removesuffix("_blink")
+            cand_bp = out_path.parent / f"{stem_base}.png"
+            if cand_bp.is_file():
+                bp = cand_bp
+        if bp is not None and bp.is_file():
+            base_arr = np.asarray(Image.open(bp).convert("RGBA"), dtype=np.uint8)
+            rgba = lock_acting_variant(base_arr, rgba)
+
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgba, mode="RGBA").save(out_path)
     return out_path
@@ -238,6 +283,7 @@ def main() -> int:
     p_imp.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_imp.add_argument("--pose", required=True)
     p_imp.add_argument("--bg", default="white", choices=["white", "magenta", "none"])
+    p_imp.add_argument("--base-pose", default=None, help="Optional base pose PNG to pixel-lock body/hands for _talk/_blink variants")
 
     args = ap.parse_args()
     cdir = resolve_cast_dir(args.cast_dir, args.project) if (args.cast_dir or args.project) else None
@@ -280,7 +326,8 @@ def main() -> int:
         ]
         print(json.dumps(out, indent=2))
     elif args.cmd == "import-cutout":
-        out = import_cutout(Path(args.src), args.leader, args.style, args.pose, args.bg, cast_dir=cdir)
+        bp = Path(args.base_pose) if args.base_pose else None
+        out = import_cutout(Path(args.src), args.leader, args.style, args.pose, args.bg, cast_dir=cdir, base_pose_path=bp)
         print(f"Imported keyed cutout -> {out}")
     return 0
 

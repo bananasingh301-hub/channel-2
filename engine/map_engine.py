@@ -10,9 +10,14 @@ Supports:
   - Colored 2D Ink Explainer map theme ("ink" default) + "style1" / "style3" editorial themes
   - Smooth zoom & pan camera between bounding boxes [lon_min, lat_min, lon_max, lat_max]
   - Country highlighting by ISO_A3, ADM0_A3, or country name (custom colors per country)
-  - Motion-graphics animated route arcs (multi-point smooth Catmull-Rom/quadratic curves,
-    elevated 3D drop shadows, tapered ink strokes, animated marching flow chevrons,
-    tangent-aligned ink arrowheads, origin anchors, and arrival ripple rings)
+  - Intelligent route geometry:
+      * Clean STRAIGHT routes by default for overland/point-to-point links (no forced oval arcs!)
+      * Curved arcs ONLY when `curve: "arc"` / explicit `arc_height != 0` or `waypoints[]` is given
+      * Automatic domestic sovereignty & avoidance guard: if both endpoints lie inside IND
+        (e.g., New Delhi -> Kargil) or `avoid_countries` is set, routes NEVER bulge into Pakistan
+        or other foreign territory — automatically straightening or bending inside sovereign territory
+      * Elevated drop shadows, tapered ink strokes, animated marching flow chevrons, tangent-aligned
+        directional arrowheads, origin anchors, and arrival ripples
   - Pulsing city/chokepoint pins with subtitle-safe, edge-clamped labels
 
 CLI:
@@ -37,16 +42,16 @@ DATA_IND_10M = ROOT / "data" / "world_countries_ind_10m.geojson"
 
 THEMES = {
     "ink": {
-        "ocean": (219, 234, 246),     # crisp pastel ocean blue (Colored 2D Ink style)
+        "ocean": (219, 234, 246),
         "grid": (190, 212, 228),
-        "land": (244, 238, 218),      # warm illustrated paper landmass
-        "border": (26, 26, 26),       # bold ink outlines
+        "land": (244, 238, 218),
+        "border": (26, 26, 26),
         "coast": (17, 17, 17),
         "label": (17, 17, 17),
         "label_stroke": (255, 255, 255),
     },
     "style1": {
-        "ocean": (28, 42, 62),        # deep slate blue (RGB)
+        "ocean": (28, 42, 62),
         "grid": (46, 65, 92),
         "land": (58, 70, 84),
         "border": (115, 134, 156),
@@ -55,7 +60,7 @@ THEMES = {
         "label_stroke": (10, 12, 18),
     },
     "style3": {
-        "ocean": (18, 22, 32),        # high-stakes dark contrast
+        "ocean": (18, 22, 32),
         "grid": (38, 44, 58),
         "land": (42, 46, 54),
         "border": (95, 102, 118),
@@ -95,7 +100,6 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
 
 
 def load_countries(high_res: bool = True) -> list[dict]:
-    # Always use official India-POV Natural Earth dataset (Aksai Chin, Shaksgam, PoK, Siachen inside IND).
     path = DATA_IND_10M
     key = str(path)
     if key in _GEO_CACHE:
@@ -136,6 +140,30 @@ def load_countries(high_res: bool = True) -> list[dict]:
     return features
 
 
+def _point_in_country(lon: float, lat: float, iso_code: str, countries: list[dict]) -> bool:
+    iso = iso_code.strip().upper()
+    target = next((c for c in countries if iso in c["names"]), None)
+    if target is None:
+        return False
+    for ring in target["polys"]:
+        if lon < float(ring[:, 0].min()) or lon > float(ring[:, 0].max()):
+            continue
+        if lat < float(ring[:, 1].min()) or lat > float(ring[:, 1].max()):
+            continue
+        inside = False
+        n = len(ring)
+        j = n - 1
+        for i in range(n):
+            xi, yi = float(ring[i, 0]), float(ring[i, 1])
+            xj, yj = float(ring[j, 0]), float(ring[j, 1])
+            if ((yi > lat) != (yj > lat)) and (lon < (xj - xi) * (lat - yi) / (yj - yi + 1e-12) + xi):
+                inside = not inside
+            j = i
+        if inside:
+            return True
+    return False
+
+
 def _ease_in_out(u: float) -> float:
     u = max(0.0, min(1.0, u))
     return u * u * (3.0 - 2.0 * u)
@@ -147,7 +175,6 @@ def _ease_in_out_cubic(u: float) -> float:
 
 
 def _fit_bbox(bbox: list[float], W: int, H: int) -> tuple[float, float, float, float]:
-    """Adjust [lon0, lat0, lon1, lat1] to match aspect ratio W/H cleanly."""
     lon0, lat0, lon1, lat1 = map(float, bbox)
     cx = 0.5 * (lon0 + lon1)
     cy = 0.5 * (lat0 + lat1)
@@ -187,31 +214,32 @@ def _normalize_highlights(highlights: dict[str, str] | None) -> dict[str, tuple[
     return out
 
 
+def _sample_geo_quad(p0: tuple[float, float], ctrl: tuple[float, float], p1: tuple[float, float], n_samples: int) -> list[tuple[float, float]]:
+    return [
+        (
+            (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * ctrl[0] + s ** 2 * p1[0],
+            (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * ctrl[1] + s ** 2 * p1[1],
+        )
+        for s in (i / float(n_samples) for i in range(n_samples + 1))
+    ]
+
+
 def _sample_route_points(
     rt: dict,
     fit: tuple[float, float, float, float],
     W: int,
     H: int,
+    countries: list[dict] | None = None,
     n_samples: int = 96,
 ) -> list[tuple[float, float]]:
-    """Sample a smooth curve through either waypoints[] (Catmull-Rom spline) or from->to (quadratic arc)."""
+    """Sample route points intelligently: straight by default unless curved/waypoints requested,
+    and automatically avoids foreign/hostile territory for domestic routes."""
     wps = rt.get("waypoints")
     if isinstance(wps, list) and len(wps) >= 2:
         ctrl_pts = [_proj(float(p[0]), float(p[1]), fit, W, H) for p in wps]
         if len(ctrl_pts) == 2:
             p0, p1 = ctrl_pts[0], ctrl_pts[1]
-            mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
-            dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-            arc_h = float(rt.get("arc_height", 0.20)) * dist
-            ctrl = (mx, my - arc_h)
-            return [
-                (
-                    (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * ctrl[0] + s ** 2 * p1[0],
-                    (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * ctrl[1] + s ** 2 * p1[1],
-                )
-                for s in (i / float(n_samples) for i in range(n_samples + 1))
-            ]
-        # Catmull-Rom spline through waypoints so sea lanes curve naturally around peninsulas
+            return [(p0[0] + (p1[0] - p0[0]) * (i / float(n_samples)), p0[1] + (p1[1] - p0[1]) * (i / float(n_samples))) for i in range(n_samples + 1)]
         ext = [ctrl_pts[0]] + ctrl_pts + [ctrl_pts[-1]]
         segs = len(ctrl_pts) - 1
         per_seg = max(8, n_samples // segs)
@@ -231,19 +259,72 @@ def _sample_route_points(
     dst = rt.get("to")
     if not src or not dst:
         return []
-    p0 = _proj(float(src[0]), float(src[1]), fit, W, H)
-    p1 = _proj(float(dst[0]), float(dst[1]), fit, W, H)
-    mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
-    dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-    arc_h = float(rt.get("arc_height", 0.22)) * dist
-    ctrl = (mx, my - arc_h)
-    return [
-        (
-            (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * ctrl[0] + s ** 2 * p1[0],
-            (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * ctrl[1] + s ** 2 * p1[1],
-        )
-        for s in (i / float(n_samples) for i in range(n_samples + 1))
-    ]
+    slon, slat = float(src[0]), float(src[1])
+    dlon, dlat = float(dst[0]), float(dst[1])
+
+    curve_mode = str(rt.get("curve") or "").strip().lower()
+    explicit_arc = "arc_height" in rt and rt["arc_height"] is not None
+    # Default: clean STRAIGHT line (no forced oval arcs!). Use curved arc ONLY when explicitly requested.
+    if curve_mode == "straight":
+        arc_h = 0.0
+    elif curve_mode == "arc":
+        arc_h = float(rt.get("arc_height", 0.18))
+    elif explicit_arc:
+        arc_h = float(rt["arc_height"])
+    else:
+        arc_h = 0.0
+
+    # Geographic intelligence: domestic IND->IND routes (or explicit stay_inside / avoid_countries)
+    # must NEVER bulge outside India or across Pakistan!
+    stay_inside = str(rt.get("stay_inside") or "").strip().upper()
+    avoid_list = [str(c).strip().upper() for c in (rt.get("avoid_countries") or [])]
+    if countries:
+        both_in_ind = _point_in_country(slon, slat, "IND", countries) and _point_in_country(dlon, dlat, "IND", countries)
+        if both_in_ind and not stay_inside:
+            stay_inside = "IND"
+
+    def _geo_path_for(h_val: float) -> list[tuple[float, float]]:
+        mlon, mlat = 0.5 * (slon + dlon), 0.5 * (slat + dlat)
+        if abs(h_val) < 1e-4:
+            return [(slon + (dlon - slon) * (i / float(n_samples)), slat + (dlat - slat) * (i / float(n_samples))) for i in range(n_samples + 1)]
+        dx_g, dy_g = dlon - slon, dlat - slat
+        # Perpendicular bend in geographic space
+        clon = mlon - dy_g * h_val
+        clat = mlat + dx_g * h_val
+        return _sample_geo_quad((slon, slat), (clon, clat), (dlon, dlat), n_samples)
+
+    def _violates(gpts: list[tuple[float, float]]) -> int:
+        if not countries:
+            return 0
+        # Sample 11 interior checkpoints along the route
+        bad = 0
+        for k in range(1, 12):
+            idx = int(round(k * (len(gpts) - 1) / 12.0))
+            glon, glat = gpts[idx]
+            if stay_inside and not _point_in_country(glon, glat, stay_inside, countries):
+                bad += 1
+            for av in avoid_list:
+                if _point_in_country(glon, glat, av, countries):
+                    bad += 2
+        return bad
+
+    geo_pts = _geo_path_for(arc_h)
+    if countries and (stay_inside or avoid_list) and _violates(geo_pts) > 0:
+        # Try straight line, opposite bend, and gentle inward bends to pick the cleanest sovereign path
+        candidates = [0.0, -arc_h, 0.14, -0.14, 0.24, -0.24, 0.34, -0.34]
+        best_pts = geo_pts
+        best_bad = _violates(geo_pts)
+        for cand_h in candidates:
+            cpts = _geo_path_for(cand_h)
+            cbad = _violates(cpts)
+            if cbad < best_bad:
+                best_bad = cbad
+                best_pts = cpts
+                if best_bad == 0:
+                    break
+        geo_pts = best_pts
+
+    return [_proj(glon, glat, fit, W, H) for glon, glat in geo_pts]
 
 
 def _draw_animated_route(
@@ -254,9 +335,10 @@ def _draw_animated_route(
     H: int,
     progress: float,
     is_ink: bool,
+    countries: list[dict] | None = None,
 ) -> None:
     """Render a motion-graphics quality animated map route with shadow, tapered stroke, flow chevrons, and arrowhead."""
-    pts_full = _sample_route_points(rt, fit, W, H, n_samples=96)
+    pts_full = _sample_route_points(rt, fit, W, H, countries=countries, n_samples=96)
     if len(pts_full) < 2:
         return
 
@@ -267,7 +349,6 @@ def _draw_animated_route(
         return
     u = _ease_in_out_cubic(raw_u)
 
-    # Arc-length parameterization so drawing speed & chevron spacing stay uniform along curves
     cum = [0.0]
     for i in range(1, len(pts_full)):
         cum.append(cum[-1] + math.hypot(pts_full[i][0] - pts_full[i - 1][0], pts_full[i][1] - pts_full[i - 1][1]))
@@ -301,11 +382,11 @@ def _draw_animated_route(
     overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay, "RGBA")
 
-    # 1. Soft elevated 3D drop shadow along the map surface (lifts arc off the land)
+    # 1. Soft elevated drop shadow
     sh_pts = [(p[0] + shadow_off * 0.45, p[1] + shadow_off) for p in pts]
     od.line(sh_pts, fill=(10, 14, 22, 65 if is_ink else 105), width=thick + 4, joint="curve")
 
-    # 2. Main route body: crisp ink-outlined ribbon (or clean animated dashes)
+    # 2. Main route body
     if dashed:
         dash_len = max(14.0, H * 0.022)
         gap_len = max(9.0, H * 0.013)
@@ -323,7 +404,6 @@ def _draw_animated_route(
                     od.line(seg, fill=(*col_rgb, 245), width=thick, joint="curve")
             d_start += period
     else:
-        # Tapered width from origin (0.65x) to leading head (1.15x) so it feels hand-drawn & kinetic
         n_segs = len(pts) - 1
         for i in range(n_segs):
             frac = i / max(1.0, float(n_segs))
@@ -337,13 +417,11 @@ def _draw_animated_route(
             w_seg = max(2, int(round(thick * (0.65 + 0.50 * frac))))
             od.line([pts[i], pts[i + 1]], fill=(*col_rgb, 255), width=w_seg)
 
-        # Animated bright marching flow chevrons inside the ribbon so route stays alive even when fully drawn
         chev_spacing = max(36.0, H * 0.058)
         chev_phase = (progress * 3.0 * chev_spacing) % chev_spacing
         d_c = chev_phase + 18.0
         chev_sz = max(5.0, thick * 0.82)
         while d_c < target_len - max(22.0, thick * 3.0):
-            # Locate point & tangent at arc distance d_c
             idx = next((k for k in range(1, len(pts_cum)) if pts_cum[k] >= d_c), len(pts_cum) - 1)
             p_prev, p_cur = pts[idx - 1], pts[idx]
             ang = math.atan2(p_cur[1] - p_prev[1], p_cur[0] - p_prev[0])
@@ -359,7 +437,7 @@ def _draw_animated_route(
     od.ellipse([ox - r_orig - 2, oy - r_orig - 2, ox + r_orig + 2, oy + r_orig + 2], fill=(17, 17, 17, 255))
     od.ellipse([ox - r_orig, oy - r_orig, ox + r_orig, oy + r_orig], fill=(255, 255, 255, 255))
 
-    # 4. Tangent-aligned crisp directional arrowhead at the leading tip (NOT a raw circle!)
+    # 4. Tangent-aligned crisp directional arrowhead
     tip = pts[-1]
     prev_i = max(0, len(pts) - 4)
     ang_tip = math.atan2(tip[1] - pts[prev_i][1], tip[0] - pts[prev_i][0])
@@ -375,7 +453,7 @@ def _draw_animated_route(
     od.polygon(arrow_poly, fill=(*col_rgb, 255), outline=(17, 17, 17, 255) if is_ink else (255, 255, 255, 255))
     od.line(arrow_poly + [arrow_poly[0]], fill=(17, 17, 17, 255) if is_ink else (255, 255, 255, 255), width=2)
 
-    # 5. Arrival ripple pulse when route reaches destination
+    # 5. Arrival ripple pulse
     if raw_u >= 0.92:
         rip_u = ((progress - t1) * 2.2) % 1.0 if progress >= t1 else (raw_u - 0.92) / 0.08
         rip_r = int(round(head_len * (0.5 + 1.4 * rip_u)))
@@ -474,9 +552,9 @@ def render_map_frame(
     rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(rgb)
 
-    # Pass 2: motion-graphics animated route arcs (with shadows, tapered ink, flow chevrons & arrowheads)
+    # Pass 2: intelligent motion-graphics routes (straight by default, sovereign-safe)
     for rt in (routes or []):
-        _draw_animated_route(img, rt, fit, W, H, progress, is_ink)
+        _draw_animated_route(img, rt, fit, W, H, progress, is_ink, countries=countries)
 
     # Pass 3: crisp anti-aliased pins & edge/subtitle-safe labels
     draw = ImageDraw.Draw(img, "RGBA")
