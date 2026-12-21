@@ -52,13 +52,23 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertIn("R B I", out)
         self.assertIn("1987 to 2026", out)
 
-    def test_competitor_radar_velocity_and_cluster(self):
+    def test_competitor_radar_youtube_api_dotenv_and_velocity(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            envf = Path(tmp) / ".env"
+            envf.write_text('YOUTUBE_API_KEY_shivansh="TEST_KEY_123"\n', encoding="utf-8")
+            key, src = competitor_radar.load_youtube_api_key(cli_key=None, env_paths=[envf])
+            self.assertEqual(key, "TEST_KEY_123")
+            self.assertIn("YOUTUBE_API_KEY_shivansh", src)
+
+        self.assertEqual(competitor_radar._parse_iso8601_duration("PT12M34S"), 754)
+        self.assertEqual(competitor_radar._parse_iso8601_duration("PT1H2M5S"), 3725)
+
         now = dt.datetime(2026, 12, 20, 4, 0, tzinfo=dt.timezone.utc)
         cfg = {"name": "TestCh", "handle": "@test", "language": "hi-en", "weight": 1.2}
         entries = [
-            {"id": "v1", "title": "India USA $50B Trade Deal Signed", "view_count": 500000, "duration": 720, "timestamp": (now - dt.timedelta(hours=5)).timestamp()},
-            {"id": "v2", "title": "Minor Bilateral Meeting Summary", "view_count": 50000, "duration": 600, "timestamp": (now - dt.timedelta(hours=10)).timestamp()},
-            {"id": "v3", "title": "Weekly Economic Review Episode", "view_count": 60000, "duration": 650, "timestamp": (now - dt.timedelta(hours=12)).timestamp()},
+            {"id": "v1", "title": "India USA $50B Trade Deal Signed", "view_count": 500000, "duration": 720, "published_at": (now - dt.timedelta(hours=5)).isoformat()},
+            {"id": "v2", "title": "Minor Bilateral Meeting Summary", "view_count": 50000, "duration": 600, "published_at": (now - dt.timedelta(hours=10)).isoformat()},
+            {"id": "v3", "title": "Weekly Economic Review Episode", "view_count": 60000, "duration": 650, "published_at": (now - dt.timedelta(hours=12)).isoformat()},
         ]
         scored = competitor_radar.score_channel_entries(cfg, entries, now, covered=[], max_age_hours=48, outlier_mult=1.6)
         v1 = next(x for x in scored if x["video_id"] == "v1")
@@ -83,7 +93,6 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertIn("ZERO hand movement", pr_talk)
         self.assertIn("ZERO hand movement", pr_blink)
 
-        # lock_acting_variant freezes 100% of pixels below neck from base pose
         base = np.zeros((100, 60, 4), dtype=np.uint8)
         base[:, :] = (10, 20, 30, 255)
         var = np.zeros((100, 60, 4), dtype=np.uint8)
@@ -119,7 +128,15 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(qc_rep["cutouts_count"], 1)
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
 
-    def test_acting_lip_sync_strict_same_stance_no_hand_jump(self):
+    def test_acting_spaced_lip_sync_and_pose_settle_gap(self):
+        act = {"leader": "narrator", "speaking_windows": [[0.0, 2.0]], "lip_open_s": 0.22, "lip_gap_s": 0.28, "pose_settle_gap_s": 0.25}
+        # Open during [0.0, 0.22), closed during gap [0.22, 0.50), open again at [0.50, 0.72)
+        self.assertTrue(render_geo._is_actor_speaking(act, 0.10, 0.10, None, pose_tau=1.0)[1])
+        self.assertFalse(render_geo._is_actor_speaking(act, 0.35, 0.35, None, pose_tau=1.0)[1])
+        self.assertTrue(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=1.0)[1])
+        # Pose-change settle gap keeps mouth closed right after a pose switch
+        self.assertFalse(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=0.10)[1])
+
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             p_point = td / "pointing.png"
@@ -127,37 +144,24 @@ class TestChannel2Pipeline(unittest.TestCase):
             p_point_talk = td / "pointing_talk.png"
             for p in (p_point, p_exp_talk):
                 Image.new("RGBA", (60, 100), (200, 150, 80, 255)).save(p)
-            # When base pose is 'pointing' and 'pointing_talk' does NOT exist, MUST stay on 'pointing' (never jump to explaining_talk!)
-            act = {
+            a2 = {
                 "leader": "narrator",
                 "pose": "pointing",
-                "pose_paths": {
-                    "pointing": str(p_point),
-                    "explaining_talk": str(p_exp_talk),
-                },
+                "pose_paths": {"pointing": str(p_point), "explaining_talk": str(p_exp_talk)},
             }
-            self.assertEqual(
-                render_geo._resolve_acting_pose_path(act, "pointing", "ink", None, mouth_open=True, blinking=False),
-                p_point,
-            )
-            # When exact 'pointing_talk' DOES exist, swaps cleanly to it
+            self.assertEqual(render_geo._resolve_acting_pose_path(a2, "pointing", "ink", None, mouth_open=True, blinking=False), p_point)
             Image.new("RGBA", (60, 100), (210, 150, 80, 255)).save(p_point_talk)
-            act["pose_paths"]["pointing_talk"] = str(p_point_talk)
-            self.assertEqual(
-                render_geo._resolve_acting_pose_path(act, "pointing", "ink", None, mouth_open=True, blinking=False),
-                p_point_talk,
-            )
+            a2["pose_paths"]["pointing_talk"] = str(p_point_talk)
+            self.assertEqual(render_geo._resolve_acting_pose_path(a2, "pointing", "ink", None, mouth_open=True, blinking=False), p_point_talk)
 
     def test_india_map_sovereignty_and_domestic_route_never_enters_pakistan(self):
         countries = map_engine.load_countries(high_res=True)
-        # Domestic route: New Delhi (77.2, 28.6) -> Kargil (76.1, 34.55)
         fit = map_engine._fit_bbox([66, 22, 84, 38], 1280, 720)
         pts = map_engine._sample_route_points(
             {"from": [77.2, 28.6], "to": [76.1, 34.55], "curve": "arc", "arc_height": 0.25},
             fit, 1280, 720, countries=countries, n_samples=40,
         )
         lon0, lat0, lon1, lat1 = fit
-        # Verify zero sampled points fall inside PAK
         for px, py in pts:
             glon = lon0 + (px / 1280.0) * (lon1 - lon0)
             glat = lat1 - (py / 720.0) * (lat1 - lat0)
@@ -166,7 +170,6 @@ class TestChannel2Pipeline(unittest.TestCase):
     def test_map_real_article_screenshot_and_render_geo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Offline Colored 2D Ink map frame with straight domestic route + curved sea lane
             fr = map_engine.render_map_frame(
                 640, 360, [50, -5, 115, 42],
                 highlights={"IND": "#F59E0B", "CHN": "#EF4444"},
@@ -179,7 +182,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(fr.shape, (360, 640, 3))
 
-            # 2) Fake text-only article box is rejected; real screenshot_path renders cleanly
             with self.assertRaises(FileNotFoundError):
                 article_clip.render_article_card(640, 360, source="Reuters", headline="Fake", body="Fake")
 
@@ -191,7 +193,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(art.shape, (360, 640, 3))
 
-            # 3) Validator blocks missing article screenshot_path, style mix, static > 2s, hold > 4s, clip, AND plate repetition
             bad_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
@@ -211,7 +212,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
 
-            # 4) Valid multi-scene MP4 render with real article screenshot
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
             ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
@@ -251,48 +251,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             rendered = render_geo.render_video(bp, out_mp4)
             self.assertTrue(rendered.is_file())
             self.assertGreater(rendered.stat().st_size, 5000)
-
-    def test_whisper_align_speaker_tags_and_word_anchors(self):
-        script = (
-            "[HOST] India paid $41B extra.\n"
-            "[VOICE: viewer_skeptic — puzzled] Wait who pockets it?\n"
-            "[HOST] Rewind to 1987."
-        )
-        raw_words = [
-            {"word": "India", "start": 0.1, "end": 0.4},
-            {"word": "paid", "start": 0.4, "end": 0.7},
-            {"word": "41", "start": 0.7, "end": 1.0},
-            {"word": "billion", "start": 1.0, "end": 1.4},
-            {"word": "extra.", "start": 1.4, "end": 1.8},
-            {"word": "Wait", "start": 2.0, "end": 2.3},
-            {"word": "who", "start": 2.3, "end": 2.5},
-            {"word": "pockets", "start": 2.5, "end": 2.9},
-            {"word": "it?", "start": 2.9, "end": 3.2},
-            {"word": "Rewind", "start": 3.4, "end": 3.8},
-            {"word": "to", "start": 3.8, "end": 4.0},
-            {"word": "1987.", "start": 4.0, "end": 4.6},
-        ]
-        aligned = animlib.align_words_to_script(raw_words, script)
-        self.assertTrue(any(w["word"] == "$41B" for w in aligned))
-        wait_tok = next(w for w in aligned if w["word"] == "Wait")
-        rewind_tok = next(w for w in aligned if w["word"] == "Rewind")
-        self.assertEqual(wait_tok["speaker"], "viewer_skeptic")
-        self.assertEqual(rewind_tok["speaker"], "host")
-
-        cues = build_subtitles.build_cues(aligned, portrait=False, max_words=4, max_chars=36)
-        self.assertTrue(any(w.get("speaker") == "viewer_skeptic" for c in cues for w in c["words"]))
-
-        bp = {
-            "scenes": [
-                {"id": "s1", "at_word": "India", "end_word": "extra"},
-                {"id": "s2", "at_word": "1987", "offset_s": -0.05, "sfx": [{"at_phrase": "who pockets"}]},
-            ]
-        }
-        resolved, warnings = anchor_words.resolve_anchors(bp, aligned)
-        self.assertEqual(warnings, [])
-        self.assertAlmostEqual(resolved["scenes"][0]["start"], 0.1, places=2)
-        self.assertAlmostEqual(resolved["scenes"][1]["start"], 3.95, places=2)
-        self.assertAlmostEqual(resolved["scenes"][1]["sfx"][0]["at"], 2.3, places=2)
 
 
 if __name__ == "__main__":

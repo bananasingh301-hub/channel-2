@@ -5,9 +5,9 @@ render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolit
 Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft from change-:
   - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
   - Permanent recurring Narrator (cast/narrator/) + per-video dynamic cast (projects/<slug>/cast/)
-  - Strict body-locked acting life: Whisper-synced / speaking_windows lip-sync (ONLY exact
-    <base_pose>_talk — NEVER falls back to a different pose's hands!), drawn blinking (ONLY exact
-    <base_pose>_blink), and subtle feet-locked speaking torso emphasis
+  - Strict body-locked, naturally spaced acting life: Whisper-synced / speaking_windows lip-sync
+    with breathing gaps (lip_open_s=0.22, lip_gap_s=0.28) and pose-change settle gap
+    (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds + hard plate anti-repetition caps
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -222,7 +222,6 @@ def validate_blueprint(bp: dict) -> list[str]:
             if ttype not in VALID_TRANSITIONS:
                 errs.append(f"[{sid}] Invalid transition_out.type '{ttype}'. Valid: {sorted(VALID_TRANSITIONS)}")
 
-        # Hard Anti-Repetition Guard: cap plate reuse & ban back-to-back identical (plate, camera_angle)
         plate_ref = str(s.get("plate") or "").strip()
         cam_angle = str(s.get("camera_angle") or "eye_level").strip().lower()
         if plate_ref and not s.get("allow_plate_reuse"):
@@ -417,18 +416,31 @@ def _is_actor_speaking(
     local_t: float,
     global_t: float,
     subs: list[dict] | None = None,
+    pose_tau: float = 999.0,
 ) -> tuple[bool, bool, float]:
-    """Return (is_speaking, mouth_open, beat_tau_s) from explicit speaking_windows or Whisper subtitles."""
+    """Return (is_speaking, mouth_open, beat_tau_s) with natural spacing & pose-change settle gap.
+
+    - `lip_open_s` (default 0.22s) + `lip_gap_s` (default 0.28s): holds mouth open cleanly then
+      leaves a visible closed-mouth gap between flaps (no machine-gun immediate flapping).
+    - `pose_settle_gap_s` (default 0.25s): keeps mouth closed for 0.25s right after any stance
+      swap so the new pose settles cleanly before talking begins.
+    """
+    open_s = max(0.08, float(actor.get("lip_open_s", 0.22)))
+    gap_s = max(0.08, float(actor.get("lip_gap_s", 0.28)))
+    cycle_s = open_s + gap_s
+    settle_s = max(0.0, float(actor.get("pose_settle_gap_s", 0.25)))
+    settling = (local_t >= 0.05 and pose_tau < settle_s)
+
     wins = actor.get("speaking_windows")
     if isinstance(wins, list) and wins:
         for w in wins:
             if isinstance(w, (list, tuple)) and len(w) >= 2:
                 w0, w1 = float(w[0]), float(w[1])
                 if w0 <= local_t <= w1:
-                    cadence = max(0.08, float(actor.get("lip_cadence_s", 0.14)))
                     elapsed = local_t - w0
-                    step = int(elapsed / cadence)
-                    return True, (step % 2 == 0), (elapsed - step * cadence)
+                    phase = elapsed % cycle_s
+                    mouth_open = (not settling) and (phase < open_s)
+                    return True, mouth_open, phase
         return False, False, 999.0
 
     leader = str(actor.get("leader") or "").lower()
@@ -450,10 +462,10 @@ def _is_actor_speaking(
             if ws <= global_t <= we:
                 w_spk = str(wd.get("speaker") or cue.get("speaker") or "host").lower()
                 if w_spk == actor_spk:
-                    dur_w = max(0.04, we - ws)
-                    tau = global_t - ws
-                    mouth_open = (tau / dur_w) <= 0.72
-                    return True, mouth_open, tau
+                    # Spaced conversational rhythm locked to active speech
+                    phase = local_t % cycle_s
+                    mouth_open = (not settling) and (phase < open_s)
+                    return True, mouth_open, (global_t - ws)
                 return False, False, 999.0
     return False, False, 999.0
 
@@ -488,12 +500,7 @@ def _resolve_acting_pose_path(
     mouth_open: bool,
     blinking: bool,
 ) -> Path | None:
-    """Resolve STRICT SAME-STANCE blink/talk PNG variants ONLY.
-
-    CRITICAL: NEVER fall back from `pointing` or `smirk` (crossed arms) to `explaining_talk`
-    or `neutral_blink`! That caused hands/arms to teleport mid-sentence. Only swap when the
-    EXACT matching `<base_pose>_talk` / `<base_pose>_blink` (or explicit `talk_pose`/`blink_pose`) exists.
-    """
+    """Resolve STRICT SAME-STANCE blink/talk PNG variants ONLY (zero cross-stance hand jumps)."""
     leader = actor.get("leader", "")
     pose_paths = actor.get("pose_paths") or {}
 
@@ -507,21 +514,18 @@ def _resolve_acting_pose_path(
             return cast_manager.resolve_pose_path(leader, scene_style, pose_name, cast_dir=cast_dir, allow_fallback=False)
         return None
 
-    # 1. Drawn blink (exact same-stance match ONLY)
     if blinking:
         for cand in (actor.get("blink_pose"), f"{base_pose}_blink"):
             hit = _try_exact(cand)
             if hit is not None:
                 return hit
 
-    # 2. Lip-sync open-mouth (exact same-stance match ONLY)
     if mouth_open:
         for cand in (actor.get("talk_pose"), f"{base_pose}_talk"):
             hit = _try_exact(cand)
             if hit is not None:
                 return hit
 
-    # 3. Default base pose
     if base_pose in pose_paths:
         return Path(pose_paths[base_pose])
     if actor.get("image_path"):
@@ -618,7 +622,7 @@ def _paste_actor(
     leader = actor.get("leader", "")
     aid = str(actor.get("id") or leader or "actor")
     cur_pose, pose_tau = _resolve_actor_pose(actor, local_t)
-    is_speaking, mouth_open, speak_tau = _is_actor_speaking(actor, local_t, global_t, subs)
+    is_speaking, mouth_open, speak_tau = _is_actor_speaking(actor, local_t, global_t, subs, pose_tau=pose_tau)
     blinking = _is_blinking(actor, local_t)
 
     path = _resolve_acting_pose_path(actor, cur_pose, scene_style, cast_dir, mouth_open=mouth_open, blinking=blinking)
@@ -930,17 +934,14 @@ def _render_scene_rgb(
             _paste_actor(img, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos, subs=subs)
         rgb = np.asarray(img, dtype=np.uint8).copy()
 
-    # 1. Apply virtual camera choreography (zoom/pan/focus_target/handheld) to world/characters
     zoom, pan_x, pan_y = _eval_camera(scene, lt, dur, actors_pos)
     rgb = _apply_camera_crop(rgb, zoom, pan_x, pan_y)
 
-    # 2. Draw screen-space stat_card AFTER camera crop so zooms NEVER slice off right-edge text
     if scene.get("stat_card") and stype in ("cutout", "ai_loop", "map"):
         s_img = Image.fromarray(rgb)
         _draw_stat_card(s_img, scene["stat_card"], lt)
         rgb = np.asarray(s_img, dtype=np.uint8).copy()
 
-    # 3. Apply diegetic explainer FX in screen space
     if scene.get("fx"):
         _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H, stype=stype)
 
