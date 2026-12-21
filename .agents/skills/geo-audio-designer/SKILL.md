@@ -1,0 +1,13 @@
+---
+name: geo-audio-designer
+description: Audio mastering for Channel 2 geopolitics explainers (-14.0 LUFS / <= -1.0 dBTP, clear voice-first BGM ducking, crisp layered SFX from audio_library/ plus on-the-go royalty-free BGM fetch if missing).
+---
+# Geo Audio Designer (Channel 2)
+
+Uses `mix_audio.py` and `index_library.py` in `.agents/skills/geo-audio-designer/scripts/`.
+- Voiceover anchor: `0 dB` (`-15.0 LUFS` pre-matched chunks via `tools/merge_vo.py`)
+- BGM bed under speech: `-11.5 dB` (`-2.8 dB` dip at `2200 Hz`), brief `0.4s` drops before key receipts/punchlines.
+- **Local-First + On-The-Go BGM:** Always pull from `audio_library/` (`audio_library/manifest.json`) first (skip comedy/meme SFX like `failhorn`, `metal-clang-meme`, laughs, screams on Gear 3/4). If a video needs a specific mood/regional bed not in `audio_library/`, fetch a verified royalty-free track on the go into `audio_library/music/` and log its source/license in `audio_library/licenses/`.
+- **3-Layer Motion SFX:** Pair major transitions/reveals with low sub-hit + clean air whoosh + crisp tick/paper swipe locked to `words.json` via `tools/anchor_words.py`.
+- Master output: **`-14.0 ± 0.5 LUFS`**, true peak **`<= -1.0 dBTP`** (use `loudnorm TP=-1.5` ceiling).
+- Verify local tracks exist: `python .agents/skills/geo-audio-designer/scripts/mix_audio.py --check-assets`

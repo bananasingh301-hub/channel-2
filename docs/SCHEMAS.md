@@ -1,0 +1,188 @@
+# Channel 2 JSON Schemas (`docs/SCHEMAS.md`)
+
+Canonical JSON structures produced and consumed across the Channel 2 Colored 2D Ink Explainer pipeline. All rules and thresholds defer to `GEMINI.md`, `voice_style.md`, and `visual_style.md`.
+
+---
+
+## 1. Cast Manifests (`cast/narrator/cast_manifest.json` & `projects/<slug>/cast/cast_manifest.json`)
+
+- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video; poses in `cast/narrator/ink/<pose>.png`, including reusable acting variants `explaining_talk.png` and `neutral_blink.png`).
+- **Per-Video Dynamic Cast:** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
+
+```json
+{
+  "leaders": {
+    "envoy_a": {
+      "display_name": "Indian Trade Envoy",
+      "outfit_lock": "charcoal Nehru jacket over crisp white kurta",
+      "appearance_lock": "colored 2D ink explainer style, bold #111111 outlines, short salt-and-pepper hair, thin glasses"
+    }
+  }
+}
+```
+
+---
+
+## 2. `projects/<slug>/words.json` (Whisper + Script-Aligned Word Timestamps)
+
+Produced by `tools/run_whisper.py` -> `engine/animlib.py align-words`:
+
+```json
+{
+  "language": "en",
+  "text": "India paid $41B extra.",
+  "words": [
+    {"word": "India", "start": 0.10, "end": 0.40, "speaker": "host"},
+    {"word": "paid", "start": 0.40, "end": 0.70, "speaker": "host"},
+    {"word": "$41B", "start": 0.70, "end": 1.38, "speaker": "host"},
+    {"word": "extra.", "start": 1.40, "end": 1.80, "speaker": "host"}
+  ]
+}
+```
+
+---
+
+## 3. `projects/<slug>/geo_blueprint.json` (Main Renderer Input)
+
+Consumed by `tools/anchor_words.py` -> `engine/render_geo.py`.
+Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `"continuous"`, `"ai_loop"`.
+(**`"clip"` is hard-banned.**)
+
+```json
+{
+  "meta": {
+    "size": [1920, 1080],
+    "fps": 30,
+    "runtime_s": 10.0,
+    "cast_dir": "projects/<slug>/cast"
+  },
+  "scenes": [
+    {
+      "id": "s01",
+      "at_word": "India",
+      "end_word": "extra",
+      "type": "map",
+      "style": "ink",
+      "headline": "HORMUZ CHOKEPOINT",
+      "bbox_start": [35, 5, 105, 45],
+      "bbox_end": [50, 8, 95, 38],
+      "highlights": {"IND": "#F59E0B", "IRN": "#EF4444"},
+      "routes": [{"waypoints": [[56.3, 26.6], [66.0, 22.0], [72.8, 19.0]], "color": "#2563EB", "label": "CRUDE LANE"}],
+      "pins": [{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}],
+      "transition_out": {"type": "blur_cut", "dur": 0.20}
+    },
+    {
+      "id": "s02",
+      "start": 2.5,
+      "end": 6.0,
+      "type": "cutout",
+      "style": "ink",
+      "camera_angle": "eye_level",
+      "plate": "projects/<slug>/plates/port_ink.png",
+      "plate_blur": "auto",
+      "camera": {
+        "keys": [
+          {"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]},
+          {"t": 2.8, "zoom": 1.45, "focus_target": "narrator:head", "ease": "ease_in_out_cubic"}
+        ],
+        "handheld": false
+      },
+      "actors": [
+        {
+          "id": "narrator",
+          "leader": "narrator",
+          "x": 0.30,
+          "y": 0.96,
+          "height_frac": 0.74,
+          "enter": "slide_left",
+          "shadow": true,
+          "pose": "explaining",
+          "talk_pose": "explaining_talk",
+          "blink_pose": "neutral_blink",
+          "blink_interval_s": 3.2,
+          "lip_sync": true,
+          "torso_emphasis": true
+        }
+      ],
+      "stat_card": {"value": "+$41B", "label": "IMPORT BILL", "anchor": "top-right"},
+      "fx": [
+        {"kind": "pointer_label", "text": "BACKUP ROUTE", "label_pos": [0.60, 0.25], "target_pos": [0.46, 0.48], "start": 0.4, "end": 2.6}
+      ],
+      "transition_out": {"type": "whip_pan", "dur": 0.18}
+    },
+    {
+      "id": "s03",
+      "start": 6.0,
+      "end": 8.0,
+      "type": "article",
+      "style": "ink",
+      "source": "Reuters",
+      "date": "Dec 20, 2026",
+      "headline": "Shipping Risk Premiums Surge",
+      "body": "Refiners paid $41B in extra transit and insurance costs.",
+      "highlight": "$41B in extra transit",
+      "transition_out": {"type": "paper_rip", "dur": 0.22}
+    },
+    {
+      "id": "s04",
+      "start": 8.0,
+      "end": 10.0,
+      "type": "continuous",
+      "style": "style3",
+      "clip_path": "projects/<slug>/inserts/rewind_1987.mp4"
+    }
+  ],
+  "subtitles": []
+}
+```
+
+### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Graceful Fallback)
+- `lip_sync`: `true` (default for `leader: "narrator"` when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (default `"host"` for narrator).
+- `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for syllable lip-sync (overrides subtitle auto-sync).
+- `talk_pose`: pose name for open-mouth frames (auto-checks `<cur_pose>_talk` and `explaining_talk` if omitted; falls back cleanly to base pose if PNG doesn't exist).
+- `blink_pose`: pose name for drawn blinks (auto-checks `<cur_pose>_blink` and `neutral_blink`).
+- `blink_times`: `[1.4, 3.6]` (explicit local timestamps) or `blink_interval_s`: `3.2` (natural periodic blinks starting after `1.3s`, `blink_dur: 0.12s`).
+- `torso_emphasis`: `true` (default) — subtle `1.5%` feet-locked vertical emphasis pulse on active spoken word beats.
+
+### Optional Creative Intent Fields on `scenes[]` (Soft Guidance Only, NOT Validator-Blocked)
+- `hero_subject`: brief note naming who/what owns the frame (`"truck_driver"`, `"benapole_gate"`, `"hormuz_map"`, `"isro_article"`).
+- `intro_beat`: `true` on a key character's first appearance (pair with establishing angle, `enter`, optional `focus_target`, and safe label above `y = 0.80`).
+- `reaction_note`: optional beat intent (`"skeptical -> shocked on 'wait what?'"`) matched to the episode Gear (skip goofy reactions on Gear 4). Used to feed Flow Batch 2 `reference_image` reaction variants.
+
+### Key Guardrails Enforced by `render_geo.py --validate-only`
+- `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
+- `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame.
+- **Hard Anti-Repetition Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`); zero back-to-back duplicate `(plate, camera_angle)`.
+- **Mandatory `2.0s` / `4.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion (`camera.keys`, `pose_cycle`/`poses`, `speaking_windows`/`lip_sync`, `path_move`, `fx`, `stat_card`, or `living_plate`) are rejected; any `cutout`/`split` scene `> 4.0s` is rejected unless explicitly flagged.
+- `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
+- `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
+- `ai_loop`: requires `clip_path` pointing to a targeted `3s` `360p` `1 take` `Omni 1.2 Flash` loop (zero living-leader deepfakes).
+
+---
+
+## 4. `continuous_spec.json` (HyperFrames/GSAP Insert Renderer)
+
+Consumed by `engine/render_continuous.py`.
+Supported templates (`TEMPLATES`): `red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`, `cameo_bubble`, `quote_vs_calendar`.
+
+---
+
+## 5. `projects/<slug>/audio_plan.json` (Master Audio Mix Plan)
+
+Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py`:
+
+```json
+{
+  "meta": {"vo_path": "projects/<slug>/voiceover.wav", "format": "B", "runtime_s": 480.0, "tail_s": 0.4},
+  "music": [
+    {"file": "audio_library/music/educational-presentation-music.mp3", "start": 0.0, "end": 480.0, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "duck": true}
+  ],
+  "ambience": [],
+  "sfx": [
+    {"file": "audio_library/whooshes/fast-swoosh.mp3", "t": 2.15, "gain_db": -8.0, "align": "peak"}
+  ],
+  "silence_drops": [
+    {"start": 42.10, "end": 42.50}
+  ]
+}
+```

@@ -1,0 +1,55 @@
+{
+  "description": "Channel 2 Geopolitics Competitor Velocity Radar watchlist. Used ONLY to detect proven high-velocity topics & angles (never to paraphrase/clone transcripts).",
+  "outlier_vph_multiplier": 1.6,
+  "max_age_hours": 72,
+  "channels": [
+    {
+      "name": "Adda247 Skills (Prashant Dhawan)",
+      "handle": "@adda247-skills",
+      "url": "https://www.youtube.com/@adda247-skills/videos",
+      "language": "hi-en",
+      "weight": 1.3,
+      "notes": "Primary daily India+world geopolitics demand signal"
+    },
+    {
+      "name": "World Affairs by Unacademy",
+      "handle": "@WorldAffairsUnacademy",
+      "url": "https://www.youtube.com/@WorldAffairsUnacademy/videos",
+      "language": "hi-en",
+      "weight": 1.2,
+      "notes": "High-volume daily geopolitics demand signal"
+    },
+    {
+      "name": "StudyIQ IAS",
+      "handle": "@StudyIQEducationLtd",
+      "url": "https://www.youtube.com/@StudyIQEducationLtd/videos",
+      "language": "hi-en",
+      "weight": 1.0,
+      "notes": "High-volume daily current affairs & defense signal"
+    },
+    {
+      "name": "India Global Review (Palki Sharma)",
+      "handle": "@IndiaGlobalReview",
+      "url": "https://www.youtube.com/@IndiaGlobalReview/videos",
+      "language": "en",
+      "weight": 1.15,
+      "notes": "Fast English India+global framing"
+    },
+    {
+      "name": "CaspianReport",
+      "handle": "@CaspianReport",
+      "url": "https://www.youtube.com/@CaspianReport/videos",
+      "language": "en",
+      "weight": 1.2,
+      "notes": "High-trust global strategic analysis angles"
+    },
+    {
+      "name": "Geopolitical Economy Report",
+      "handle": "@GeopoliticalEconomyReport",
+      "url": "https://www.youtube.com/@GeopoliticalEconomyReport/videos",
+      "language": "en",
+      "weight": 1.0,
+      "notes": "Trade, sanctions, multipolarity & UN coverage"
+    }
+  ]
+}
