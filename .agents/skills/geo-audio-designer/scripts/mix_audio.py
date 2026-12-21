@@ -6,10 +6,11 @@ All levels in the plan are in dB RELATIVE TO THE VOICEOVER:
   music/ambience are RMS-matched to the VO's speech RMS, SFX are peak-matched to the VO peak,
   then the plan's gain_db / bed_db / open_db offsets are applied.
 Mastering is one FFmpeg two-pass loudnorm (-14 LUFS, -1.5 dBTP ceiling so true peak stays <= -1.0 dBTP) at the very end.
+Hard-blocks comedy/meme SFX on Gear 4 serious/tragedy episodes (meta.gear == 4).
 
 Usage:
-  python mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav
-  python mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav \
+  python .agents/skills/geo-audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav
+  python .agents/skills/geo-audio-designer/scripts/mix_audio.py audio_plan.json --vo voiceover.wav --out final_audio.wav \
          --video silent.mp4 --out-video final.mp4
 
 Needs: numpy, scipy, soundfile, ffmpeg on PATH.
@@ -31,9 +32,13 @@ from scipy import signal
 SR = 48000
 TARGET_I = -14.0
 TARGET_TP = -1.5
+GEAR4_BANNED_TAGS = {"comic", "banter", "fail", "meme"}
+GEAR4_BANNED_NAME_RE = re.compile(
+    r"(failhorn|meme|laugh|comedy|whistle|wink|buzzer|funny|scream|clown|boing)",
+    re.IGNORECASE,
+)
 
 
-# ---------- helpers ----------
 def db2g(db):
     return 10 ** (db / 20.0)
 
@@ -73,6 +78,36 @@ def _resolve_audio_path(path):
     return p
 
 
+def validate_gear4_sfx(plan: dict, manifest_path: str = "audio_library/manifest.json") -> list[str]:
+    """Block comedy/meme SFX on Gear 4 serious/tragedy episodes (meta.gear == 4)."""
+    meta = plan.get("meta") or {}
+    gear = meta.get("gear")
+    if gear != 4 and str(gear) != "4":
+        return []
+
+    tags_by_path: dict[str, set[str]] = {}
+    if os.path.isfile(manifest_path):
+        try:
+            with open(manifest_path, "r", encoding="utf-8-sig") as f:
+                entries = json.load(f)
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict) and e.get("path"):
+                    tags_by_path[str(e["path"]).replace("\\", "/").lower()] = {str(t).lower() for t in (e.get("tags") or [])}
+        except Exception:
+            pass
+
+    errs = []
+    for grp_name in ("sfx", "music"):
+        for it in (plan.get(grp_name) or []):
+            if not isinstance(it, dict):
+                continue
+            fpath = str(it.get("file") or "").replace("\\", "/")
+            tags = tags_by_path.get(fpath.lower(), set())
+            if (tags & GEAR4_BANNED_TAGS) or GEAR4_BANNED_NAME_RE.search(os.path.basename(fpath)):
+                errs.append(f"Gear 4 policy violation: comedy/meme audio '{fpath}' is forbidden on serious/tragedy episodes.")
+    return errs
+
+
 def load(path):
     path = _resolve_audio_path(path)
     try:
@@ -99,7 +134,6 @@ def load(path):
 
 
 def active_rms_db(x):
-    """Stereo-power RMS (dB) over the active frames only, matching music_under_vo_db_rel_vo math."""
     if len(x) == 0:
         return -60.0
     x64 = x.astype(np.float64)
@@ -183,9 +217,7 @@ def place(bus, x, start):
         bus[s:e] += x[: e - s]
 
 
-# ---------- ducking and silence drops ----------
 def duck_curve(vo, n_total, attack=0.08, release=0.40, merge_gap=0.35, pad=0.05):
-    """1.0 while the voiceover is speaking, 0.0 in pauses, smoothed (fast attack, slow release)."""
     mono = vo.mean(axis=1)
     hop = int(0.01 * SR)
     n = len(mono) // hop
@@ -213,7 +245,6 @@ def duck_curve(vo, n_total, attack=0.08, release=0.40, merge_gap=0.35, pad=0.05)
 
 
 def drop_env(n, drops, ramp=0.015, release=0.08):
-    """Hard silence drop: music/ambience go dead (15 ms ramp) and return after t_end."""
     env = np.ones(n, dtype="float32")
     r = int(ramp * SR)
     for d in drops:
@@ -233,7 +264,6 @@ def drop_env(n, drops, ramp=0.015, release=0.08):
     return env
 
 
-# ---------- renderers ----------
 def render_music(items, n, duck, vo_rms_db):
     bus = np.zeros((n, 2), dtype="float32")
     for m in items:
@@ -329,7 +359,6 @@ def render_sfx(items, n, vo_peak, seed=1):
         if "pan" in s:
             pan = float(np.clip(s["pan"], -1.0, 1.0))
             if abs(pan) >= 1e-4:
-                # Constant-power stereo balance: preserves stereo reverb width and 0 dB center gain
                 ang = (pan + 1.0) * math.pi / 4.0
                 g_l = min(1.0, math.cos(ang) * math.sqrt(2.0))
                 g_r = min(1.0, math.sin(ang) * math.sqrt(2.0))
@@ -344,7 +373,6 @@ def render_sfx(items, n, vo_peak, seed=1):
     return bus
 
 
-# ---------- mastering ----------
 def loudnorm_measure(path, i=TARGET_I, tp=TARGET_TP):
     r = run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-af",
              f"loudnorm=I={i}:TP={tp}:LRA=11:print_format=json", "-f", "null", "-"])
@@ -372,7 +400,6 @@ def master(pre, out, tp=TARGET_TP):
 
 
 def check_manifest_assets(manifest_path: str = "audio_library/manifest.json", plan_path: str | None = None) -> list[str]:
-    """Return missing audio file descriptors from audio_library/manifest.json (and optional audio_plan.json)."""
     missing = []
     if os.path.isfile(manifest_path):
         with open(manifest_path, "r", encoding="utf-8-sig") as f:
@@ -398,7 +425,6 @@ def check_manifest_assets(manifest_path: str = "audio_library/manifest.json", pl
     return missing
 
 
-# ---------- main ----------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("plan", nargs="?", help="path to audio_plan.json")
@@ -408,7 +434,7 @@ def main():
     ap.add_argument("--no-vo-process", action="store_true", help="skip 80 Hz high-pass + 3:1 compression")
     ap.add_argument("--allow-vo-only", action="store_true", help="allow rendering even if music or sfx lists are empty")
     ap.add_argument("--check-assets", action="store_true", help="preflight check: list missing audio_library/ files from manifest.json and exit")
-    ap.add_argument("--manifest", default="audio_library/manifest.json", help="manifest.json path for --check-assets")
+    ap.add_argument("--manifest", default="audio_library/manifest.json", help="manifest.json path for --check-assets & Gear 4 validation")
     ap.add_argument("--video")
     ap.add_argument("--out-video", default="final.mp4")
     ap.add_argument("--tp", type=float, default=TARGET_TP, help="loudnorm target true peak dBTP")
@@ -429,6 +455,11 @@ def main():
 
     with open(a.plan, "r", encoding="utf-8") as f:
         plan = json.load(f)
+
+    g4_errs = validate_gear4_sfx(plan, manifest_path=a.manifest)
+    if g4_errs:
+        sys.exit("ERROR:\n  " + "\n  ".join(g4_errs))
+
     meta = plan.get("meta", {})
     vo_path = a.vo or meta.get("vo_path")
     if not vo_path:

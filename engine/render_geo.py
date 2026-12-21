@@ -2,21 +2,22 @@
 """
 render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolitics).
 
-Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft from change-:
+Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft:
   - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
-  - Permanent recurring Narrator (cast/narrator/) + per-video dynamic cast (projects/<slug>/cast/)
+  - Permanent recurring Narrator (cast/narrator/, compulsory <= 20% cap) + per-video dynamic cast
   - Strict body-locked, naturally spaced acting life: Whisper-synced / speaking_windows lip-sync
     with breathing gaps (lip_open_s=0.22, lip_gap_s=0.28) and pose-change settle gap
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
-  - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds + hard plate anti-repetition caps
+  - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds / <= 6.0s map & article holds
+  - Hard anti-repetition plate caps (incl. split panels) + max 1 blank-grid cutout per episode
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
   - Smooth scene transitions (cut, crossfade, blur_cut, whip_pan, whip_blur, zoom_in, zoom_out, flash_cut, paper_rip, smoke_wipe)
   - Grounded life (eval_grounded_breathing, composite_directional_shadow, apply_subject_dof_blur, living_plate warp)
-  - Diegetic explainer FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_plume, recoil_blast, sweat_drops)
+  - Diegetic explainer FX with real actor-position tracking (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_plume, recoil_blast, sweat_drops)
   - Offline India-accurate animated maps (straight routes by default, sovereign-safe, Aksai Chin & PoK inside IND)
   - REAL Playwright-captured article screenshots ONLY (fake rectangular article boxes are hard-banned!)
-  - Built-in validation + stale-output cleanup + FFmpeg stream-integrity check
+  - Built-in validation (with disk file-existence check on CLI) + stale-output cleanup + FFmpeg stream-integrity check
 
 CLI:
   python engine/render_geo.py projects/<slug>/geo_blueprint.json --out projects/<slug>/silent.mp4
@@ -176,8 +177,11 @@ def _validate_actors_style(sid: str, actors: list, style: str, errs: list[str]) 
     return has_motion
 
 
-def validate_blueprint(bp: dict) -> list[str]:
-    """Return list of blocking ERROR strings (empty list == PASS)."""
+def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
+    """Return list of blocking ERROR strings (empty list == PASS).
+
+    Set check_files=True (CLI default) to verify every referenced plate, screenshot_path, and clip_path exists on disk.
+    """
     errs: list[str] = []
     meta = bp.get("meta") or {}
     if "size" in meta and meta["size"] is not None:
@@ -205,6 +209,7 @@ def validate_blueprint(bp: dict) -> list[str]:
     plate_counts: dict[str, int] = {}
     prev_plate_sig: tuple[str, str] | None = None
     narrator_scenes = 0
+    blank_grid_cutouts = 0
 
     for s in scenes:
         sid = s.get("id", "?")
@@ -223,7 +228,6 @@ def validate_blueprint(bp: dict) -> list[str]:
             if ttype not in VALID_TRANSITIONS:
                 errs.append(f"[{sid}] Invalid transition_out.type '{ttype}'. Valid: {sorted(VALID_TRANSITIONS)}")
 
-        # Count narrator presence across cutout/ai_loop/split scenes (COMPULSORY <= 20% cap on >= 5 scenes)
         has_narrator = any(
             isinstance(a, dict) and str(a.get("leader") or "").strip().lower() == "narrator"
             for a in (s.get("actors") or [])
@@ -242,7 +246,9 @@ def validate_blueprint(bp: dict) -> list[str]:
 
         plate_ref = str(s.get("plate") or "").strip()
         cam_angle = str(s.get("camera_angle") or "eye_level").strip().lower()
-        if plate_ref and not s.get("allow_plate_reuse"):
+        if plate_ref:
+            if check_files and not Path(plate_ref).is_file():
+                errs.append(f"[{sid}] Missing plate file on disk: '{plate_ref}'.")
             plate_key = Path(plate_ref).name.lower()
             plate_counts[plate_key] = plate_counts.get(plate_key, 0) + 1
             if plate_counts[plate_key] > plate_cap:
@@ -256,11 +262,13 @@ def validate_blueprint(bp: dict) -> list[str]:
                     f"[{sid}] Back-to-back duplicate shot: repeats plate '{plate_key}' with same camera_angle '{cam_angle}'."
                 )
             prev_plate_sig = cur_sig
-        elif stype == "split" and not s.get("allow_plate_reuse"):
+        elif stype == "split":
             for side_k in ("left", "right"):
                 panel = s.get(side_k) or {}
                 p_ref = str(panel.get("plate") or "").strip()
                 if p_ref:
+                    if check_files and not Path(p_ref).is_file():
+                        errs.append(f"[{sid}.{side_k}] Missing split panel plate file on disk: '{p_ref}'.")
                     p_key = Path(p_ref).name.lower()
                     plate_counts[p_key] = plate_counts.get(p_key, 0) + 1
                     if plate_counts[p_key] > plate_cap:
@@ -276,6 +284,8 @@ def validate_blueprint(bp: dict) -> list[str]:
         has_fx = bool(s.get("fx"))
 
         if stype == "cutout":
+            if not plate_ref:
+                blank_grid_cutouts += 1
             actors = s.get("actors") or []
             has_actor_motion = _validate_actors_style(sid, actors, style, errs)
             has_active_motion = has_actor_motion or has_cam or has_fx or bool(s.get("stat_card")) or bool(s.get("living_plate"))
@@ -301,24 +311,39 @@ def validate_blueprint(bp: dict) -> list[str]:
                 )
             if dur > 4.0 and not s.get("allow_long_hold"):
                 errs.append(f"[{sid}] Split scene ({dur:.2f}s > 4.0s max active-hold ceiling).")
+        elif stype == "map":
+            if dur > 6.0 and not s.get("allow_long_hold"):
+                errs.append(f"[{sid}] Map scene ({dur:.2f}s > 6.0s max hold) — split into a tighter zoom beat or cut.")
+            _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "ai_loop":
-            if not s.get("clip_path"):
+            cpath = str(s.get("clip_path") or "").strip()
+            if not cpath:
                 errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the 3s 360p loop MP4.")
+            elif check_files and not Path(cpath).is_file():
+                errs.append(f"[{sid}] Missing ai_loop clip_path on disk: '{cpath}'.")
             _validate_actors_style(sid, s.get("actors") or [], style, errs)
             _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "article":
+            if dur > 6.0 and not s.get("allow_long_hold"):
+                errs.append(f"[{sid}] Article scene ({dur:.2f}s > 6.0s max hold) — trim or cut after highlighter sweep.")
             if not str(s.get("source") or "").strip():
                 errs.append(f"[{sid}] Article scene missing required 'source' attribution.")
-            if not str(s.get("screenshot_path") or "").strip():
+            spath = str(s.get("screenshot_path") or "").strip()
+            if not spath:
                 errs.append(
                     f"[{sid}] Article scene requires real Playwright 'screenshot_path' "
                     "(fake rectangular text-only article boxes are banned — run engine/article_clip.py capture-url)."
                 )
+            elif check_files and not Path(spath).is_file():
+                errs.append(f"[{sid}] Missing real article screenshot_path on disk: '{spath}'.")
         elif stype == "continuous":
-            has_clip = bool(s.get("clip_path"))
+            cpath = str(s.get("clip_path") or "").strip()
+            has_clip = bool(cpath)
             has_spec = isinstance(s.get("continuous_spec"), dict)
             if not has_clip and not has_spec:
                 errs.append(f"[{sid}] 'continuous' scene requires either 'clip_path' (pre-rendered insert MP4) or 'continuous_spec' (dict).")
+            elif has_clip and check_files and not Path(cpath).is_file():
+                errs.append(f"[{sid}] Missing continuous clip_path on disk: '{cpath}'.")
             elif has_spec:
                 import render_continuous
                 for ce in render_continuous.validate_spec(s["continuous_spec"]):
@@ -326,7 +351,14 @@ def validate_blueprint(bp: dict) -> list[str]:
         elif stype == "clip":
             errs.append(f"[{sid}] 'clip' scene type is disabled — Channel 2 forbids official leader clips, lower-third source credit bars, and deepfake AI speech.")
 
-    # Compulsory 20% narrator cap on real episodes (>= 5 scenes): rest MUST be episode characters, plates, maps, articles, inserts
+    # Hard Blank-Grid Cap on real episodes (>= 4 scenes): max 1 cutout scene without a literal story plate
+    if len(scenes) >= 4 and blank_grid_cutouts > 1:
+        errs.append(
+            f"Blank-grid cap exceeded: {blank_grid_cutouts} cutout scenes have no 'plate' (max 1 per episode). "
+            "Generate literal story-matched Colored 2D Ink plates via Google Flow."
+        )
+
+    # Compulsory 20% narrator cap on real episodes (>= 5 scenes)
     if len(scenes) >= 5:
         narr_share = narrator_scenes / float(len(scenes))
         max_narr = int(math.floor(len(scenes) * 0.20))
@@ -426,7 +458,6 @@ def _load_rgba_cached(path: Path, cache: dict[str, Image.Image]) -> Image.Image 
 
 
 def _resolve_actor_pose(actor: dict, local_t: float) -> tuple[str, float]:
-    """Return (pose_name, seconds_since_last_swap) supporting both poses[] and rapid pose_cycle."""
     cycle = actor.get("pose_cycle")
     if isinstance(cycle, dict) and (cycle.get("poses") or []):
         cposes = [str(p) for p in cycle["poses"] if p]
@@ -460,13 +491,7 @@ def _is_actor_speaking(
     subs: list[dict] | None = None,
     pose_tau: float = 999.0,
 ) -> tuple[bool, bool, float]:
-    """Return (is_speaking, mouth_open, beat_tau_s) with natural spacing & pose-change settle gap.
-
-    - `lip_open_s` (default 0.22s) + `lip_gap_s` (default 0.28s): holds mouth open cleanly then
-      leaves a visible closed-mouth gap between flaps (no machine-gun immediate flapping).
-    - `pose_settle_gap_s` (default 0.25s): keeps mouth closed for 0.25s right after any stance
-      swap so the new pose settles cleanly before talking begins.
-    """
+    """Return (is_speaking, mouth_open, beat_tau_s) with natural spacing & pose-change settle gap."""
     open_s = max(0.08, float(actor.get("lip_open_s", 0.22)))
     gap_s = max(0.08, float(actor.get("lip_gap_s", 0.28)))
     cycle_s = open_s + gap_s
@@ -504,7 +529,6 @@ def _is_actor_speaking(
             if ws <= global_t <= we:
                 w_spk = str(wd.get("speaker") or cue.get("speaker") or "host").lower()
                 if w_spk == actor_spk:
-                    # Spaced conversational rhythm locked to active speech
                     phase = local_t % cycle_s
                     mouth_open = (not settling) and (phase < open_s)
                     return True, mouth_open, (global_t - ws)
@@ -513,7 +537,6 @@ def _is_actor_speaking(
 
 
 def _is_blinking(actor: dict, local_t: float) -> bool:
-    """Return True during drawn blink windows (explicit blink_times or opt-in blink_interval_s)."""
     blink_dur = max(0.06, float(actor.get("blink_dur", 0.12)))
     btimes = actor.get("blink_times")
     if isinstance(btimes, list) and btimes:
@@ -576,7 +599,6 @@ def _resolve_acting_pose_path(
 
 
 def _eval_camera(scene: dict, local_t: float, dur: float, actors_pos: dict[str, tuple[float, float, float]]) -> tuple[float, float, float]:
-    """Evaluate (zoom, pan_x, pan_y) from scene.camera.keys[] + focus_target + optional handheld sway."""
     cam = scene.get("camera")
     if not isinstance(cam, dict):
         return (1.0, 0.5, 0.5)
@@ -646,6 +668,19 @@ def _apply_camera_crop(rgb: np.ndarray, zoom: float, pan_x: float, pan_y: float)
     y0 = cy - ch * 0.5
     M = np.array([[W / cw, 0.0, -x0 * (W / cw)], [0.0, H / ch, -y0 * (H / ch)]], dtype=np.float32)
     return cv2.warpAffine(rgb, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def _world_to_cropped_norm(wx: float, wy: float, zoom: float, pan_x: float, pan_y: float) -> tuple[float, float]:
+    """Map normalized world coordinate (wx, wy) through _apply_camera_crop into normalized screen space."""
+    if zoom <= 1.001 and abs(pan_x - 0.5) < 1e-3 and abs(pan_y - 0.5) < 1e-3:
+        return (wx, wy)
+    cw = 1.0 / zoom
+    ch = 1.0 / zoom
+    cx = max(cw * 0.5, min(1.0 - cw * 0.5, pan_x))
+    cy = max(ch * 0.5, min(1.0 - ch * 0.5, pan_y))
+    x0 = cx - cw * 0.5
+    y0 = cy - ch * 0.5
+    return ((wx - x0) / cw, (wy - y0) / ch)
 
 
 def _paste_actor(
@@ -745,8 +780,20 @@ def _paste_actor(
         draw.text((lx + 12, ly + 5), label.upper(), font=lf, fill=(255, 209, 102, 255))
 
 
-def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str, W: int, H: int, stype: str = "cutout") -> None:
-    """Apply diegetic cinematic_fx & procedural_fx overlays to an RGB frame in-place."""
+def _dispatch_fx(
+    rgb: np.ndarray,
+    fx_list: list,
+    local_t: float,
+    font_path: str,
+    W: int,
+    H: int,
+    stype: str = "cutout",
+    actors_pos: dict[str, tuple[float, float, float]] | None = None,
+    cam: tuple[float, float, float] = (1.0, 0.5, 0.5),
+) -> None:
+    """Apply diegetic cinematic_fx & procedural_fx overlays to an RGB frame in-place with real actor tracking."""
+    zoom, pan_x, pan_y = cam
+    apos = actors_pos or {}
     for fx in fx_list or []:
         if not isinstance(fx, dict):
             continue
@@ -760,7 +807,17 @@ def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str,
                 spec.setdefault("radius_frac", 0.11)
             cinematic_fx.draw_spinning_clock(rgb, spec, local_t, W, H)
         elif kind == "target_reticle":
-            cinematic_fx.draw_target_reticle(rgb, fx, local_t, {}, {}, (1.0, 0.5, 0.5), W, H)
+            spec = dict(fx)
+            aid = (
+                spec.get("actor_id")
+                or spec.get("target")
+                or (spec.get("attach_to", {}).get("id") if isinstance(spec.get("attach_to"), dict) else None)
+            )
+            if aid and aid in apos and "pos" not in spec:
+                ax, ay_bot, ah = apos[aid]
+                sx, sy = _world_to_cropped_norm(ax, max(0.08, ay_bot - ah * 0.55), zoom, pan_x, pan_y)
+                spec["pos"] = [sx, sy]
+            cinematic_fx.draw_target_reticle(rgb, spec, local_t, {}, {}, (1.0, 0.5, 0.5), W, H)
         elif kind == "fire_aura":
             cinematic_fx.draw_fire_aura(rgb, fx, local_t, W, H)
         elif kind == "smoke_plume":
@@ -768,11 +825,20 @@ def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str,
         elif kind == "recoil_blast":
             procedural_fx.draw_recoil_blast(rgb, fx, local_t, W, H)
         elif kind == "sweat_drops":
-            procedural_fx.draw_compact_sweat_drops(rgb, fx, local_t, {}, {}, (1.0, 0.5, 0.5), W, H)
+            spec = dict(fx)
+            att = spec.get("attach_to") or ({"id": spec["target"]} if spec.get("target") else None)
+            aid = att.get("id") if isinstance(att, dict) else spec.get("actor_id")
+            if aid and aid in apos and "wx" not in spec:
+                ax, ay_bot, ah = apos[aid]
+                # Outer-right temple of the actor's head
+                sx, sy = _world_to_cropped_norm(ax + ah * 0.10, max(0.08, ay_bot - ah * 0.84), zoom, pan_x, pan_y)
+                spec["wx"], spec["wy"] = sx, sy
+                spec.pop("attach_to", None)
+                spec.pop("target", None)
+            procedural_fx.draw_compact_sweat_drops(rgb, spec, local_t, {}, {}, (1.0, 0.5, 0.5), W, H)
 
 
 def _draw_stat_card(img: Image.Image, card: dict, local_t: float) -> None:
-    """Render screen-space stat_card strictly clamped inside safe margins (never cropped by camera zoom!)."""
     W, H = img.size
     draw = ImageDraw.Draw(img, "RGBA")
     u = _ease_out_back(min(1.0, local_t / 0.28))
@@ -951,7 +1017,7 @@ def _render_scene_rgb(
                 cmeta = dict(cspec.get("meta") or {})
                 cmeta.setdefault("size", [W, H])
                 cmeta.setdefault("fps", fps)
-                cmeta.setdefault("style", "style3" if style == "style3" else "style1")
+                cmeta.setdefault("style", style if style in VALID_STYLES else "ink")
                 cspec["meta"] = cmeta
                 with tempfile.TemporaryDirectory() as _td:
                     c_out = Path(_td) / f"cont_{sid_key}.mp4"
@@ -985,7 +1051,7 @@ def _render_scene_rgb(
         rgb = np.asarray(s_img, dtype=np.uint8).copy()
 
     if scene.get("fx"):
-        _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H, stype=stype)
+        _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H, stype=stype, actors_pos=actors_pos, cam=(zoom, pan_x, pan_y))
 
     return rgb
 
@@ -1000,7 +1066,7 @@ def _apply_transition(img_a: np.ndarray, img_b: np.ndarray, ttype: str, u: float
 
 
 def render_video(bp: dict, out_path: Path) -> Path:
-    errs = validate_blueprint(bp)
+    errs = validate_blueprint(bp, check_files=False)
     if errs:
         raise ValueError("Blueprint validation failed:\n" + "\n".join(f" - {e}" for e in errs))
 
@@ -1081,10 +1147,11 @@ def main() -> int:
     ap.add_argument("blueprint", help="Path to geo_blueprint.json")
     ap.add_argument("--out", default="silent.mp4")
     ap.add_argument("--validate-only", action="store_true")
+    ap.add_argument("--no-file-check", action="store_true", help="Skip verifying plate/screenshot_path/clip_path existence on disk")
     args = ap.parse_args()
 
     bp = json.loads(Path(args.blueprint).read_text(encoding="utf-8"))
-    errs = validate_blueprint(bp)
+    errs = validate_blueprint(bp, check_files=not args.no_file_check)
     if errs:
         print("VALIDATION FAILED:")
         for e in errs:
