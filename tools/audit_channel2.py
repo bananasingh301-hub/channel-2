@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
-audit_channel2.py - Automated repository self-audit for Channel 2 (E:\\channel 2).
+audit_channel2.py - Automated repository self-audit for Channel 2.
 
-Verifies:
-  1. Zero Python syntax errors across all Channel 2 *.py files (excludes reference/).
-  2. All CLI tools respond cleanly to --help.
-  3. Zero leaked Channel 1 DSLR/sprite/headless-body rules inside Channel 2 docs/skills.
-  4. Required GeoJSON map data, cast manifest, and core skills exist.
+Upgraded with change-/tools/audit_repo.py rigor:
+  1. Verifies all required docs, skills, QA plugin/agents, schemas, data, and engine files exist.
+  2. Verifies JSON configs (channels_radar.json, audio_library/manifest.json, plugin.json) parse cleanly.
+  3. Verifies zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
+  4. Verifies canonical doc & code invariants never regress.
+  5. Verifies India map sovereignty mathematically via india_map.verify_india_sovereignty().
+  6. Syntax-checks all Channel 2 *.py files and runs --help smoke checks on every CLI tool.
 """
 from __future__ import annotations
 
+import json
 import py_compile
 import re
 import subprocess
@@ -24,31 +27,45 @@ REQUIRED_FILES = [
     "README.md",
     "voice_style.md",
     "visual_style.md",
+    "docs/SCHEMAS.md",
     "motion_design/tokens.css",
     "motion_design/assets/grain_tile.png",
     "channels_radar.json",
     "covered_topics.md",
     "data/world_countries_ind_10m.geojson",
+    "audio_library/manifest.json",
     "engine/render_geo.py",
     "engine/map_engine.py",
     "engine/india_map.py",
     "engine/render_continuous.py",
     "engine/cast_manager.py",
     "engine/article_clip.py",
+    "engine/asset_qc.py",
     "tools/news_radar.py",
     "tools/tts_scrub.py",
     "tools/anchor_words.py",
     ".agents/skills/geo-topic-radar/scripts/competitor_radar.py",
     ".agents/skills/geo-video-producer/SKILL.md",
     ".agents/skills/geo-shot-list-gatekeeper/SKILL.md",
+    ".agents/plugins/geo-qa/plugin.json",
     ".agents/plugins/geo-qa/agents/fact-script-director.md",
+    ".agents/plugins/geo-qa/agents/asset-qc-director.md",
     ".agents/plugins/geo-qa/agents/visual-qa-director.md",
 ]
 for rel in REQUIRED_FILES:
     if not (ROOT / rel).is_file():
         FAILS.append(f"[MISSING] {rel}")
 
-# Ensure Channel 1 bloat rules do NOT leak into Channel 2 active docs/skills
+# Validate critical JSON files
+for rel_json in ("channels_radar.json", "audio_library/manifest.json", ".agents/plugins/geo-qa/plugin.json"):
+    p = ROOT / rel_json
+    if p.is_file():
+        try:
+            json.loads(p.read_text(encoding="utf-8-sig"))
+        except Exception as exc:
+            FAILS.append(f"[INVALID JSON] {rel_json}: {exc}")
+
+# Ensure Channel 1 bloat rules, retired sprite sheets, and hardcoded machine paths do NOT leak into Channel 2 active docs/skills
 FORBIDDEN_IN_CH2_DOCS = [
     r"Photorealistic DSLR wide-angle photograph",
     r"4x4 head sheets",
@@ -56,14 +73,19 @@ FORBIDDEN_IN_CH2_DOCS = [
     r"curiousmotions",
     r"Barbarik",
     r"honeybee_drone_eviction",
+    r"SPRITE_SHEET",
+    r"E:\\channel 2",
+    r"reference/change-/",
 ]
 doc_files = [
     ROOT / "GEMINI.md",
     ROOT / "README.md",
     ROOT / "voice_style.md",
     ROOT / "visual_style.md",
+    ROOT / "docs" / "SCHEMAS.md",
     ROOT / "covered_topics.md",
     *list((ROOT / ".agents").rglob("*.md")),
+    *list((ROOT / ".agents").rglob("*.json")),
 ]
 for f in doc_files:
     if not f.is_file():
@@ -71,7 +93,46 @@ for f in doc_files:
     txt = f.read_text(encoding="utf-8", errors="ignore")
     for pat in FORBIDDEN_IN_CH2_DOCS:
         if re.search(pat, txt, re.IGNORECASE):
-            FAILS.append(f"[CH1 LEAK] {f.relative_to(ROOT)} matched '{pat}'")
+            FAILS.append(f"[DOC LEAK] {f.relative_to(ROOT)} matched '{pat}'")
+
+# Canonical doc & code invariants (prevents silent regressions)
+REQUIRED_DOCS_SYMBOLS = {
+    "GEMINI.md": ["world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle"],
+    "visual_style.md": ["red_bar_slit", "orb_color_flood", "portal_rewind", "top-right", "grain_tile.png"],
+    ".agents/plugins/geo-qa/agents/fact-script-director.md": ["TWO_SOURCE_ACCURACY", "ZERO_CLIP_ZERO_DEEPFAKE", "VERDICT: APPROVED"],
+    ".agents/plugins/geo-qa/agents/asset-qc-director.md": ["qc_plates.png", "qc_cutouts.png", "ASSET_QC_VERDICT: APPROVED"],
+    ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["DUAL_STYLE_DISCIPLINE", "INDIA_MAP_AND_CUTOUT_QUALITY", "VERDICT: APPROVED"],
+}
+for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
+    p = ROOT / rel
+    if p.is_file():
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for sym in syms:
+            if sym not in txt:
+                FAILS.append(f"[DOC REGRESSION] {rel} missing required symbol '{sym}'")
+
+REQUIRED_CODE_SYMBOLS = {
+    "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
+    "engine/render_geo.py": ["validate_blueprint", "pose_cycle", "ai_loop", "render_completed"],
+    "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA"],
+}
+for rel, syms in REQUIRED_CODE_SYMBOLS.items():
+    p = ROOT / rel
+    if p.is_file():
+        txt = p.read_text(encoding="utf-8", errors="ignore")
+        for sym in syms:
+            if sym not in txt:
+                FAILS.append(f"[CODE REGRESSION] {rel} missing required symbol '{sym}'")
+
+# India Map Sovereignty mathematical check
+sys.path.insert(0, str(ROOT / "engine"))
+try:
+    import india_map  # noqa: E402
+    sov = india_map.verify_india_sovereignty()
+    if not sov.get("ok"):
+        FAILS.append(f"[SOVEREIGNTY FAIL] india_map.verify_india_sovereignty() missing: {sov.get('missing')}")
+except Exception as exc:
+    FAILS.append(f"[SOVEREIGNTY ERROR] {exc}")
 
 # Syntax check every Channel 2 Python file (skip reference/)
 for pyf in sorted(ROOT.rglob("*.py")):
@@ -121,4 +182,4 @@ if FAILS:
         print(" -", item)
     sys.exit(1)
 
-print(f"CHANNEL 2 AUDIT PASSED: 0 missing files, 0 Channel 1 rule leaks, 0 syntax errors, all {len(SMOKE_CLIS)} CLI tools OK.")
+print(f"CHANNEL 2 AUDIT PASSED: 0 missing files, 0 leaks, 0 regressions, India map sovereignty verified, 0 syntax errors, all {len(SMOKE_CLIS)} CLI tools OK.")

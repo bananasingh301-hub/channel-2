@@ -9,7 +9,7 @@ Designed specifically for fast daily English geopolitics videos:
   - Highlighted editorial article cards via article_clip.py
   - Clean 2-way split panels (country vs country / figure vs figure)
   - Burned-in bold subtitles with #FFD166 active spoken word (NO leader clips, NO lower-third credits)
-  - Built-in validation + FFmpeg stream-integrity check
+  - Built-in validation + stale-output cleanup + FFmpeg stream-integrity check
 
 CLI:
   python engine/render_geo.py projects/<slug>/geo_blueprint.json --out projects/<slug>/silent.mp4
@@ -52,6 +52,10 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         ROOT / "Inter-ExtraBold.ttf",
         Path("C:/Windows/Fonts/arialbd.ttf"),
         Path("C:/Windows/Fonts/segoeuib.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+        Path("/Library/Fonts/Arial Bold.ttf"),
     ):
         if c.is_file():
             try:
@@ -61,12 +65,57 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
     return ImageFont.load_default()
 
 
+def _validate_stat_card(sid: str, sc: dict | None, errs: list[str]) -> None:
+    if not isinstance(sc, dict):
+        return
+    anchor = str(sc.get("anchor") or "").strip().lower()
+    if anchor and anchor not in ("top-right", "bottom-right"):
+        errs.append(f"[{sid}] stat_card anchor '{anchor}' must be 'top-right' or 'bottom-right' (never center).")
+    if not anchor and "x" in sc and "y" in sc:
+        cx, cy = float(sc["x"]), float(sc["y"])
+        if 0.38 <= cx <= 0.62 and 0.35 <= cy <= 0.65:
+            errs.append(f"[{sid}] stat_card placed in center ({cx:.2f}, {cy:.2f}) — anchor to top-right or bottom-right only.")
+
+
+def _validate_actors_style(sid: str, actors: list, style: str, errs: list[str]) -> bool:
+    """Validate actor style lock and return True if any actor has pose swap / pose_cycle motion."""
+    has_pose_motion = False
+    for a in actors:
+        if not isinstance(a, dict):
+            continue
+        if a.get("style") and a["style"] != style:
+            errs.append(
+                f"[{sid}] Style mismatch: scene is '{style}' but actor '{a.get('leader')}' is '{a['style']}'. "
+                "Never mix Style 1 & Style 3 in the same frame."
+            )
+        if len(a.get("poses") or []) >= 2 or len(((a.get("pose_cycle") or {}).get("poses") or [])) >= 2:
+            has_pose_motion = True
+    return has_pose_motion
+
+
 def validate_blueprint(bp: dict) -> list[str]:
     """Return list of blocking ERROR strings (empty list == PASS)."""
     errs: list[str] = []
+    meta = bp.get("meta") or {}
+    if "size" in meta and meta["size"] is not None:
+        sz = meta["size"]
+        if not isinstance(sz, (list, tuple)) or len(sz) != 2:
+            errs.append(f"Invalid meta.size '{sz}' (expected [width, height]).")
+        else:
+            try:
+                w, h = int(sz[0]), int(sz[1])
+                if w < 160 or h < 120 or w % 2 != 0 or h % 2 != 0:
+                    errs.append(f"meta.size {w}x{h} must be even integers >= 160x120 for H.264 yuv420p.")
+            except (TypeError, ValueError):
+                errs.append(f"Invalid meta.size dimensions: {sz!r}")
+    if "fps" in meta and meta["fps"] is not None:
+        fps_v = meta["fps"]
+        if isinstance(fps_v, bool) or not isinstance(fps_v, (int, float)) or int(fps_v) <= 0 or int(fps_v) > 60:
+            errs.append(f"Invalid meta.fps '{fps_v}' (must be integer 1..60).")
+
     scenes = bp.get("scenes") or []
     if not scenes:
-        return ["No scenes found in blueprint."]
+        return errs + ["No scenes found in blueprint."]
 
     for s in scenes:
         sid = s.get("id", "?")
@@ -82,29 +131,24 @@ def validate_blueprint(bp: dict) -> list[str]:
         # Anti-slideshow rhythm check: static cutout scenes > 5.0s require pose swaps, pose_cycle, or stat_card
         if stype == "cutout":
             actors = s.get("actors") or []
-            for a in actors:
-                if a.get("style") and a["style"] != style:
-                    errs.append(f"[{sid}] Style mismatch: scene is '{style}' but actor '{a.get('leader')}' is '{a['style']}'. Never mix Style 1 & Style 3 in the same frame.")
-            has_pose_motion = any(
-                len(a.get("poses") or []) >= 2
-                or len(((a.get("pose_cycle") or {}).get("poses") or [])) >= 2
-                for a in actors
-            )
+            has_pose_motion = _validate_actors_style(sid, actors, style, errs)
             if dur > 5.0 and not has_pose_motion and not s.get("stat_card"):
                 errs.append(f"[{sid}] Dead static cutout hold ({dur:.1f}s > 5.0s) without pose swap, pose_cycle, or stat_card.")
-            sc = s.get("stat_card")
-            if isinstance(sc, dict):
-                anchor = str(sc.get("anchor") or "").strip().lower()
-                if anchor and anchor not in ("top-right", "bottom-right"):
-                    errs.append(f"[{sid}] stat_card anchor '{anchor}' must be 'top-right' or 'bottom-right' (never center).")
-                if not anchor and "x" in sc and "y" in sc:
-                    cx, cy = float(sc["x"]), float(sc["y"])
-                    if 0.38 <= cx <= 0.62 and 0.35 <= cy <= 0.65:
-                        errs.append(f"[{sid}] stat_card placed in center ({cx:.2f}, {cy:.2f}) — anchor to top-right or bottom-right only.")
+            _validate_stat_card(sid, s.get("stat_card"), errs)
+        elif stype == "split":
+            has_pose_motion = False
+            for side_k in ("left", "right"):
+                panel = s.get(side_k) or {}
+                if _validate_actors_style(f"{sid}.{side_k}", panel.get("actors") or [], style, errs):
+                    has_pose_motion = True
+            if dur > 5.0 and not has_pose_motion:
+                errs.append(f"[{sid}] Dead static split hold ({dur:.1f}s > 5.0s) without pose swap or pose_cycle.")
         elif stype == "ai_loop":
             # Allowed strictly for 3s 360p 1-take Omni 1.2 Flash stylized action/ambient loops (ZERO official leader clips / deepfakes)
             if not s.get("clip_path"):
                 errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the 3s 360p loop MP4.")
+            _validate_actors_style(sid, s.get("actors") or [], style, errs)
+            _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "article":
             if not str(s.get("source") or "").strip():
                 errs.append(f"[{sid}] Article scene missing required 'source' attribution.")
@@ -229,7 +273,7 @@ def _paste_actor(
     elif enter == "slide_right":
         x_off = W * 0.28 * (1.0 - _ease_out_cubic(u))
 
-    # Ported from reference/change- POSE_SEQUENCE: crisp 0.10s +-5% squash-pop on every pose swap
+    # Crisp 0.10s +-5% squash-pop on every pose swap
     sx_pop, sy_pop = 1.0, 1.0
     if actor.get("squash_pop", True) and 0.0 <= pose_tau <= 0.10 and local_t >= 0.01:
         s_pop = math.sin(math.pi * (pose_tau / 0.10))
@@ -319,14 +363,16 @@ def _draw_subtitle(img: Image.Image, subs: list[dict], global_t: float, portrait
 def _open_clip_frames(clip_path: Path, W: int, H: int) -> list[np.ndarray]:
     cap = cv2.VideoCapture(str(clip_path))
     frames = []
-    while True:
-        ok, fr = cap.read()
-        if not ok:
-            break
-        if fr.shape[1] != W or fr.shape[0] != H:
-            fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA)
-        frames.append(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
-    cap.release()
+    try:
+        while True:
+            ok, fr = cap.read()
+            if not ok:
+                break
+            if fr.shape[1] != W or fr.shape[0] != H:
+                fr = cv2.resize(fr, (W, H), interpolation=cv2.INTER_AREA)
+            frames.append(cv2.cvtColor(fr, cv2.COLOR_BGR2RGB))
+    finally:
+        cap.release()
     return frames
 
 
@@ -357,10 +403,12 @@ def render_video(bp: dict, out_path: Path) -> Path:
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
+        "-movflags", "+faststart",
         str(out_path),
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdin is not None
+    render_completed = False
     try:
         for fi in range(total_frames):
             gt = fi / float(fps)
@@ -466,11 +514,17 @@ def render_video(bp: dict, out_path: Path) -> Path:
                 _draw_subtitle(img, subs, gt, portrait)
 
             proc.stdin.write(np.asarray(img, dtype=np.uint8).tobytes())
+        render_completed = True
     finally:
-        proc.stdin.close()
+        if proc.stdin and not proc.stdin.closed:
+            proc.stdin.close()
+        stderr = ""
+        if proc.stderr:
+            stderr = proc.stderr.read().decode("utf-8", errors="ignore")
+            proc.stderr.close()
         rc = proc.wait()
-        if rc != 0:
-            raise RuntimeError(f"FFmpeg encode failed (exit {rc})")
+        if render_completed and rc != 0:
+            raise RuntimeError(f"FFmpeg encode failed (exit {rc}): {stderr}")
 
     # Stream integrity verification (imported best practice from Channel 1)
     chk = subprocess.run(["ffmpeg", "-v", "error", "-i", str(out_path), "-f", "null", "-"], capture_output=True, text=True)

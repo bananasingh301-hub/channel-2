@@ -6,8 +6,8 @@ Channel 2 keeps exact dates, numbers, symbols ($50B, 14%, F-35, NATO, UN) in scr
 so on-screen cards/subtitles stay authoritative, while generating script_tts.txt with
 spoken expansions for clean voice synthesis.
 
-Also strips production cue tags like [CLIP: ...], [ARTICLE: ...], [MAP: ...], [CAST: ...]
-so TTS never reads visual directions aloud.
+Strips production cue tags like [ARTICLE: ...], [MAP: ...], [CAST: ...], [STYLE: ...]
+(plus defensive stripping of banned [CLIP: ...] cues) so TTS never reads directions aloud.
 
 CLI:
   python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt
@@ -45,6 +45,8 @@ def _strip_visual_cues(line: str) -> str:
             end += 1
         pos = end
     return "".join(out)
+
+
 SCALE_WORDS = {"B": "billion", "M": "million", "K": "thousand", "T": "trillion"}
 ACRONYMS = {
     "NATO": "Nay-toe",
@@ -54,6 +56,11 @@ ACRONYMS = {
     "FTA": "F T A",
     "IMF": "I M F",
     "GDP": "G D P",
+    "RBI": "R B I",
+    "MEA": "M E A",
+    "LOC": "L O C",
+    "LAC": "L A C",
+    "G20": "G twenty",
     "UN": "U N",
     "US": "U S",
     "USA": "U S A",
@@ -73,7 +80,7 @@ def scrub_for_tts(text: str) -> str:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        # Preserve [HOST: ...] / [SPEAKER: ...] lines as spoken body without cue brackets (handles nested [...])
+        # Preserve [HOST] / [VOICE: ...] lines as spoken body without visual cue brackets (handles nested [...])
         line = _strip_visual_cues(line).strip()
         if not line:
             continue
@@ -84,7 +91,7 @@ def scrub_for_tts(text: str) -> str:
             prefix = m.group(1)
             line = line[m.end():]
 
-        # Currency + scale: $50B -> 50 billion dollars
+        # Currency + scale: $50B -> 50 billion dollars, ₹50B -> 50 billion rupees
         line = re.sub(
             r"\$\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
             lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} dollars",
@@ -92,9 +99,24 @@ def scrub_for_tts(text: str) -> str:
             flags=re.IGNORECASE,
         )
         line = re.sub(r"\$\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 dollars", line)
-        line = re.sub(r"€\s*(\d+(?:\.\d+)?)\s*([BMKT])\b", lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} euros", line, flags=re.IGNORECASE)
+        line = re.sub(
+            r"€\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
+            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} euros",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(
+            r"₹\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
+            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} rupees",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(r"₹\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(crore|lakh)\b", r"\1 \2 rupees", line, flags=re.IGNORECASE)
         line = re.sub(r"₹\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 rupees", line)
         line = re.sub(r"(\d+(?:\.\d+)?)\s*%", r"\1 percent", line)
+
+        # Year/number ranges: 1987–2026 -> 1987 to 2026
+        line = re.sub(r"(\d{4})\s*[–—-]\s*(\d{4})", r"\1 to \2", line)
 
         # Em/en dashes -> clean spoken comma pause
         line = line.replace("—", ", ").replace("–", ", ")

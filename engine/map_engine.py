@@ -2,7 +2,7 @@
 """
 map_engine.py - Fast offline geopolitics map renderer for Channel 2.
 
-Uses Natural Earth 10m India Point-of-View GeoJSON (E:\\channel 2\\data\\world_countries_ind_10m.geojson)
+Uses Natural Earth 10m India Point-of-View GeoJSON (data/world_countries_ind_10m.geojson)
 so Aksai Chin, Shaksgam Valley, PoK (Azad Kashmir & Gilgit-Baltistan), and Siachen Glacier
 are always rendered strictly inside India (IND), with zero internet access.
 
@@ -68,6 +68,10 @@ def _load_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
         Path("C:/Windows/Fonts/arialbd.ttf"),
         Path("C:/Windows/Fonts/segoeuib.ttf"),
         Path("C:/Windows/Fonts/calibrib.ttf"),
+        Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"),
+        Path("/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"),
+        Path("/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
+        Path("/Library/Fonts/Arial Bold.ttf"),
     ):
         if cand.is_file():
             try:
@@ -191,7 +195,8 @@ def render_map_frame(
 
     # Subtle lat/lon graticule
     grid_bgr = theme["grid"][::-1]
-    step = 10 if (lon1 - lon0) <= 90 else 20
+    span = max(lon1 - lon0, lat1 - lat0)
+    step = 2 if span <= 15 else (5 if span <= 40 else (10 if span <= 90 else 20))
     for lon in range(int(math.floor(lon0 / step) * step), int(math.ceil(lon1 / step) * step) + 1, step):
         x = int(round(_proj(lon, 0, fit, W, H)[0]))
         if 0 <= x < W:
@@ -203,11 +208,11 @@ def render_map_frame(
 
     land_bgr = theme["land"][::-1]
     border_bgr = theme["border"][::-1]
-    coast_bgr = theme["coast"][::-1]
     pulse = 0.78 + 0.22 * math.sin(progress * math.pi * 4.0)
 
-    # Pass 1: base land polygons
-    for c in countries:
+    # Pass 1: base land polygons (render IND last so sovereign border always sits cleanly on top)
+    ordered = sorted(countries, key=lambda c: 1 if "IND" in c["names"] else 0)
+    for c in ordered:
         pts_list = []
         for ring in c["polys"]:
             if ring[:, 0].max() < lon0 - 5 or ring[:, 0].min() > lon1 + 5:
@@ -318,16 +323,20 @@ def render_map_clip(spec: dict, out_path: Path) -> Path:
     b0 = spec.get("bbox_start") or spec.get("bbox") or [-20, -10, 140, 60]
     b1 = spec.get("bbox_end") or b0
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    if out_path.exists():
+        out_path.unlink()
 
     cmd = [
         "ffmpeg", "-y", "-v", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24",
         "-s", f"{W}x{H}", "-r", str(fps), "-i", "-",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "veryfast", "-crf", "20",
+        "-movflags", "+faststart",
         str(out_path),
     ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdin is not None
+    render_completed = False
     try:
         for i in range(n_frames):
             u = i / max(1, n_frames - 1)
@@ -344,11 +353,17 @@ def render_map_clip(spec: dict, out_path: Path) -> Path:
                 high_res=bool(spec.get("high_res", True)),
             )
             proc.stdin.write(frame.tobytes())
+        render_completed = True
     finally:
-        proc.stdin.close()
+        if proc.stdin and not proc.stdin.closed:
+            proc.stdin.close()
+        stderr = ""
+        if proc.stderr:
+            stderr = proc.stderr.read().decode("utf-8", errors="ignore")
+            proc.stderr.close()
         rc = proc.wait()
-        if rc != 0:
-            raise RuntimeError(f"FFmpeg map encode failed with exit code {rc}")
+        if render_completed and rc != 0:
+            raise RuntimeError(f"FFmpeg map encode failed with exit code {rc}: {stderr}")
     return out_path
 
 
