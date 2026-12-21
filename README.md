@@ -1,20 +1,22 @@
-# Channel 2 — English Geopolitics Motion Explainer Pipeline
+# Channel 2 — Colored 2D Ink Geopolitics Explainer Pipeline
 
-Fast, credible, conversational English geopolitics explainer system inside `E:\channel 2\` (original Channel 1 archive lives untouched inside `E:\channel 2\reference\`).
+Fast, credible, conversational English geopolitics explainer system featuring a **permanent recurring Colored 2D Ink Narrator**, **per-video dynamic cast**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, **camera choreography & smooth transitions**, and **offline India-accurate maps**.
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
 - `voice_style.md` — Conversational, high-retention voice system (*"The Calm Archivist with a Dry Smirk"*).
-- `visual_style.md` — Continuous Editorial Cinema bible (Eli Guillou / Pearson *One* morphs + Vox receipts + India-POV maps).
-- `motion_design/` — **HyperFrames hub** (Apache 2.0 clones under `vendor/`, curated `skills/`, 8 `presets/`, shared `tokens.css`, pre-baked `assets/grain_tile.png`, `demos/`).
+- `visual_style.md` — Colored 2D Ink Explainer visual & motion bible (bold `#111111` ink outlines + vibrant colors, `2s/4s` pacing, `focus_target` camera moves, transitions, FX, India-POV maps).
+- `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `cast_manifest.json`, `words.json`).
+- `cast/narrator/` — **Permanent recurring Narrator** manifest and poses reused across every video.
+- `projects/` — Per-video workspace created from scratch (`projects/<slug>/cast/` holds each episode's dynamic cast).
+- `motion_design/` — **HyperFrames hub** (curated `skills/`, `presets/`, shared `tokens.css`, pre-baked `assets/grain_tile.png`, `assets/gsap-3.14.2.min.js`).
 - `channels_radar.json` — Geopolitics competitor watchlist for velocity outlier tracking.
 - `covered_topics.md` — Channel 2 deduplication log.
 - `data/` — Offline Natural Earth **India-POV** GeoJSON (`world_countries_ind_10m.geojson` — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`).
-- `projects/` — Per-video workspace created from scratch (`projects/<slug>/cast/` holds each video's own dynamic cast).
 - `engine/` — `render_geo.py`, `render_continuous.py`, `india_map.py`, `map_engine.py`, `cast_manager.py`, `article_clip.py`, `chroma.py`, `build_subtitles.py`, `procedural_fx.py`, `spatial_engine.py`, `cinematic_fx.py`, `asset_qc.py`, `qa_sheets.py`, `animlib.py`.
 - `tools/` — `news_radar.py`, `tts_scrub.py`, `merge_vo.py`, `run_whisper.py`, `anchor_words.py`, `watermark_remover.py`, `audit_channel2.py`.
-- `sound_design/` & `audio_library/` — 118 local audio tracks + manifest (fetch royalty-free BGM on the go only if missing).
-- `.agents/` — Channel 2 skills and QA agents (`fact-script-director`, `visual-qa-director`).
+- `audio_library/` — Local audio library + `manifest.json` (118 indexed tracks; fetch royalty-free BGM on the go only if missing).
+- `.agents/` — Channel 2 skills and QA plugin (`geo-qa/plugin.json` with `fact-script-director`, `asset-qc-director`, `visual-qa-director`).
 
 ## Quick CLI Runbook
 1. **Topic Radar:**
@@ -26,10 +28,12 @@ Fast, credible, conversational English geopolitics explainer system inside `E:\c
    ```powershell
    python tools\tts_scrub.py projects\<slug>\script.txt --out projects\<slug>\script_tts.txt
    ```
-3. **Per-Video Dynamic Cast (no global hardcoded cast):**
+3. **Permanent Narrator + Per-Video Dynamic Cast & Pre-Render 2-Sheet Asset QC (`asset-qc-director`):**
    ```powershell
+   python engine\cast_manager.py prompts --leader narrator --style ink --poses neutral explaining pointing smirk
    python engine\cast_manager.py --project projects\<slug> register --leader <id> --name "Full Name" --outfit "..." --appearance "..."
-   python engine\cast_manager.py --project projects\<slug> import-cutout raw.png --leader <id> --style style1 --pose neutral --bg white
+   python engine\cast_manager.py --project projects\<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
+   python engine\asset_qc.py build-sheets projects\<slug>\geo_blueprint.json --assets-dir projects\<slug> --out-dir projects\<slug>\qc_sheets
    ```
 4. **Voiceover → Whisper → Align → Word-Anchor → Subtitles:**
    ```powershell

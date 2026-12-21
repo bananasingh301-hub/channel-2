@@ -2,7 +2,7 @@
 
 > **Core Identity:** *"The Calm Archivist with a Dry Smirk"* — smart, conversational, India-first English geopolitics analysis backed by receipts, history, real geopolitical frameworks, and **high-retention interconnected storytelling**.
 >
-> **Inspiration Note:** Synthesized from conversational patterns across the 20 transcripts in `E:\channel 2\reference\transcripts\` plus long-form YouTube retention architecture (Paddy Galloway, George Blackman, Veritasium, Johnny Harris/Vox, Wendover, CaspianReport, OverSimplified, Trey Parker & Matt Stone's `BUT / THEREFORE`, Zeigarnik Effect). Every toolkit item is a **tool, not a prison** — use what genuinely sharpens the story, skip what feels forced.
+> **Inspiration Note:** Synthesized from high-retention YouTube storytelling architecture (Ink Explainer, Paddy Galloway, George Blackman, Veritasium, Johnny Harris/Vox, Wendover, CaspianReport, OverSimplified, Trey Parker & Matt Stone's `BUT / THEREFORE`, Zeigarnik Effect). Every toolkit item is a **tool, not a prison** — use what genuinely sharpens the story, skip what feels forced.
 
 ---
 
@@ -12,7 +12,7 @@
 | :--- | :--- |
 | **Perspective** | **India-first analytical lens** — why this matters for India's economy, energy, rupee, trade, borders, security, or diplomacy. Always **fair, factual, balanced, never toxic**. Maps always keep Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`. |
 | **Sarcasm Edge** | **Level 3** — simple, clean, deadpan sting aimed *up* at hypocrisy, boasts, U-turns, excuses, and repeated bad playbooks. Never mean, never angry, never gloating, never punching down at ordinary people, nationalities, or victims. |
-| **Gag Style** | **Mixed** — dry editorial visual gags (stamps, calendars, charts betraying speeches, empty chairs) **+** occasional expressive anime reaction gags (sweat-drops, shocked poses, tiny puppet analogies). Dialed down on wars/casualties/tragedies. |
+| **Gag Style** | **Mixed** — dry editorial visual gags (calendars, charts betraying speeches, empty chairs) **+** expressive colored 2D ink reaction gags (sweat-drops, shocked poses, tiny visual metaphors). Dialed down on wars/casualties/tragedies. |
 | **Closing Style** | **Paradox + Direct Debate Question** — land 1 crisp memorable paradox (tied back to the opening hook), then immediately ask 1 fair question viewers will want to argue in the comments. |
 | **Flexibility Rule** | **No forced checklists.** Precedents, parallels, frameworks, and gags are added whenever they genuinely fit — never crammed in artificially. |
 
@@ -95,11 +95,11 @@ This is what makes every script feel like **one unbroken, pull-you-forward chain
 
 ## 5. Signature Visual Motifs (Optional Brand Memory)
 
-- **`ARCHIVES`** — Folder/timestamp stamp slapping onto screen when pulling up *"last time this happened."*
+- **`ARCHIVES`** — Clean folder/timestamp header when pulling up *"last time this happened."*
 - **`RULEBOOK`** — Crisp index card flipping open when introducing a named theory/framework (e.g., *Triffin Dilemma*, *Cobra Effect*).
-- **`PLAIN ENGLISH:`** — Blunt 1-line translation stamp after stiff diplomatic PR phrasing (*"unintended incident"* → *"a mistake, not an order"*).
+- **`PLAIN ENGLISH:`** — Blunt 1-line translation card after stiff diplomatic PR phrasing (*"unintended incident"* → *"a mistake, not an order"*).
 - **Quote vs. Calendar** — Old boast card on the left, today's reality card on the right, subtle calendar-tick SFX between them.
-- **Mixed Anime Gags** — Occasional sweat-drops, shocked anime reactions, or tiny puppet metaphors alongside dry editorial graphics.
+- **Colored 2D Ink Gags** — Occasional sweat-drops, shocked reactions, or tiny visual metaphors alongside clean editorial graphics.
 
 ---
 

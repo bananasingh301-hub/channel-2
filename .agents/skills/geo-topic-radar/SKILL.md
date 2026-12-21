@@ -4,7 +4,7 @@ description: Hybrid 70/30 geopolitics topic discovery using competitor_radar.py 
 ---
 # Geo Topic Radar (Channel 2)
 
-Defer rules to `E:\channel 2\GEMINI.md` and `E:\channel 2\voice_style.md`.
+Defer rules to `GEMINI.md` and `voice_style.md`.
 
 ## Step 1 — Run the Hybrid 70/30 Radar
 1. Check `covered_topics.md` first to skip already-covered stories.

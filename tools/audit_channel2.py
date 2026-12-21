@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-audit_channel2.py - Automated repository self-audit for Channel 2.
+audit_channel2.py - Automated repository self-audit for Channel 2 (Colored 2D Ink Explainer).
 
-Upgraded with change-/tools/audit_repo.py rigor:
-  1. Verifies all required docs, skills, QA plugin/agents, schemas, data, and engine files exist.
-  2. Verifies JSON configs (channels_radar.json, audio_library/manifest.json, plugin.json) parse cleanly.
-  3. Verifies zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
-  4. Verifies canonical doc & code invariants never regress.
-  5. Verifies India map sovereignty mathematically via india_map.verify_india_sovereignty().
+Verifies:
+  1. All required docs, permanent narrator cast, schemas, QA plugin/agents, data, and engine files exist.
+  2. Critical JSON configs parse cleanly.
+  3. Zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
+  4. Canonical doc & code invariants (Colored 2D Ink, permanent narrator, 2s/4s pacing, India sovereignty) never regress.
+  5. India map sovereignty verified mathematically via india_map.verify_india_sovereignty().
   6. Syntax-checks all Channel 2 *.py files and runs --help smoke checks on every CLI tool.
 """
 from __future__ import annotations
@@ -28,6 +28,7 @@ REQUIRED_FILES = [
     "voice_style.md",
     "visual_style.md",
     "docs/SCHEMAS.md",
+    "cast/narrator/cast_manifest.json",
     "motion_design/tokens.css",
     "motion_design/assets/grain_tile.png",
     "channels_radar.json",
@@ -57,7 +58,12 @@ for rel in REQUIRED_FILES:
         FAILS.append(f"[MISSING] {rel}")
 
 # Validate critical JSON files
-for rel_json in ("channels_radar.json", "audio_library/manifest.json", ".agents/plugins/geo-qa/plugin.json"):
+for rel_json in (
+    "channels_radar.json",
+    "audio_library/manifest.json",
+    "cast/narrator/cast_manifest.json",
+    ".agents/plugins/geo-qa/plugin.json",
+):
     p = ROOT / rel_json
     if p.is_file():
         try:
@@ -65,7 +71,7 @@ for rel_json in ("channels_radar.json", "audio_library/manifest.json", ".agents/
         except Exception as exc:
             FAILS.append(f"[INVALID JSON] {rel_json}: {exc}")
 
-# Ensure Channel 1 bloat rules, retired sprite sheets, and hardcoded machine paths do NOT leak into Channel 2 active docs/skills
+# Ensure Channel 1 bloat rules, retired sprite sheets, and hardcoded machine paths do NOT leak into active docs/skills
 FORBIDDEN_IN_CH2_DOCS = [
     r"Photorealistic DSLR wide-angle photograph",
     r"4x4 head sheets",
@@ -84,6 +90,7 @@ doc_files = [
     ROOT / "visual_style.md",
     ROOT / "docs" / "SCHEMAS.md",
     ROOT / "covered_topics.md",
+    ROOT / "motion_design" / "README.md",
     *list((ROOT / ".agents").rglob("*.md")),
     *list((ROOT / ".agents").rglob("*.json")),
 ]
@@ -97,11 +104,11 @@ for f in doc_files:
 
 # Canonical doc & code invariants (prevents silent regressions)
 REQUIRED_DOCS_SYMBOLS = {
-    "GEMINI.md": ["world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle"],
-    "visual_style.md": ["red_bar_slit", "orb_color_flood", "portal_rewind", "top-right", "grain_tile.png"],
+    "GEMINI.md": ["Colored 2D Ink", "cast/narrator/", "2.0s", "4.0s", "world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle"],
+    "visual_style.md": ["Colored 2D Ink", "2.0s", "4.0s", "focus_target", "red_bar_slit", "top-right", "grain_tile.png"],
     ".agents/plugins/geo-qa/agents/fact-script-director.md": ["TWO_SOURCE_ACCURACY", "ZERO_CLIP_ZERO_DEEPFAKE", "VERDICT: APPROVED"],
     ".agents/plugins/geo-qa/agents/asset-qc-director.md": ["qc_plates.png", "qc_cutouts.png", "ASSET_QC_VERDICT: APPROVED"],
-    ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["DUAL_STYLE_DISCIPLINE", "INDIA_MAP_AND_CUTOUT_QUALITY", "VERDICT: APPROVED"],
+    ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["COLORED_2D_INK_AND_NARRATOR_DISCIPLINE", "MANDATORY_2S_4S_PACING_AND_CAMERA", "INDIA_MAP_AND_CUTOUT_QUALITY", "VERDICT: APPROVED"],
 }
 for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
     p = ROOT / rel
@@ -113,7 +120,8 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
 
 REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
-    "engine/render_geo.py": ["validate_blueprint", "pose_cycle", "ai_loop", "render_completed"],
+    "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path"],
+    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "ai_loop", "render_completed"],
     "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA"],
 }
 for rel, syms in REQUIRED_CODE_SYMBOLS.items():

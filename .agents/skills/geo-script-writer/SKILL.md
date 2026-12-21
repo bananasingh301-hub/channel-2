@@ -4,11 +4,11 @@ description: Writes sharp, credible, conversational English geopolitics scripts 
 ---
 # Geo Script Writer (Channel 2)
 
-Defer rules to `E:\channel 2\GEMINI.md` and conversational style to `E:\channel 2\voice_style.md`.
+Defer rules to `GEMINI.md` and conversational style to `voice_style.md`.
 
 ## Output Files
 - `projects/<slug>/script.txt` — Fact-accurate master script with inline visual tags:
-  - `[STYLE: style1]` or `[STYLE: style3]`
+  - `[STYLE: ink]` (default Colored 2D Ink) or `[STYLE: style3]` (high-contrast dramatic ink)
   - `[MAP: bbox=... | highlight=IND:#F59E0B,USA:#3B82F6 | pin=New Delhi]`
   - `[ARTICLE: Source | Date | Headline | Highlight phrase]`
   - `[HOST]` — Main conversational English narrator (carries all facts & analysis).
@@ -18,7 +18,7 @@ Defer rules to `E:\channel 2\GEMINI.md` and conversational style to `E:\channel 
 - `projects/<slug>/pinned_comment.txt` — 1 sharp, neutral analytical question for viewers.
 
 ## Writing Rules
-- **Match `E:\channel 2\voice_style.md` & its Golden Reference Script (Section 8):** *"The Calm Archivist with a Dry Smirk"* — India-first analytical lens (fair, factual, never toxic), Level-3 deadpan sarcasm aimed up at hypocrisy/boasts/U-turns, mixed editorial + anime reaction gags (use `[VISUAL GAG: ...]` tags).
+- **Match `voice_style.md` & its Golden Reference Script (Section 8):** *"The Calm Archivist with a Dry Smirk"* — India-first analytical lens (fair, factual, never toxic), Level-3 deadpan sarcasm aimed up at hypocrisy/boasts/U-turns, mixed editorial + colored 2D ink reaction gags (use `[VISUAL GAG: ...]` tags).
 - **3-Pass Backward Workflow:** (1) *Architect* final Macro-Payoff + mini-payoffs + loop map first → (2) *Writer* continuous `BUT / THEREFORE` flow (zero `"and then"` lists) → (3) *Retention* pass adding delayed-payoff bookmarks, breadcrumbs every 60–90s, **10-second re-hooks** after mini-payoffs, opening-to-closing callback, and audio-drop pauses.
 - **Anti-Fact-Dump Rule ("Voice Tells Story, Screen Shows Spreadsheet"):** **Max 1 number (or date) per spoken sentence.** Keep exact calendar dates, city lists, and multi-stat breakdowns on `[ARTICLE:]` / stat cards — never cram them into one spoken breath. Use everyday words, not wire-ticker phrasing. Every line must pass the **One-Listen Test**.
 - **Open-Loop Integrity:** **NEVER** ask a question and ignore it sideways, and avoid answering the main hook question immediately in the next sentence — bookmark it clearly and pay it off after building the proof.
@@ -29,7 +29,7 @@ Defer rules to `E:\channel 2\GEMINI.md` and conversational style to `E:\channel 
 - Start directly in the story — no greetings, no early promos, no `"Imagine..."` clichés.
 - Pair big numbers and acronyms with plain everyday meaning.
 - Steel-man the opposing side and disclose pending caveats. No stereotyping, gloating, conspiracy leaps, or partisan adjective stacking.
-- Add `[CAST: <per_video_char_id>:pointing]` cues for per-video anime cutouts.
+- Add `[CAST: narrator:explaining]` or `[CAST: <per_video_char_id>:pointing]` cues for colored 2D ink cutouts.
 - **Voiceover + Optional Cameos — HARD BAN:** **NO `[CLIP:]` cues**, **NO official leader video/audio clips**, **NO lower-third source credit bars**, **ZERO deepfake AI leader speech** (cameo `[VOICE:]` tags only for generic archetypes/skeptic, 2–12 words, skip goofy cameos on Gear 4 tragedies).
-- Keep exact dates, dollar figures, percentages, and acronyms inside `script.txt`.
+- Keep exact dates, dollar/rupee figures, percentages, and acronyms inside `script.txt`.
 - Zero sensational rumors, zero copied phrasing from competitor transcripts.
