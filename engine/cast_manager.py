@@ -3,7 +3,8 @@
 cast_manager.py - Permanent Recurring Narrator + Per-Video Dynamic Cast Manager for Channel 2.
 
 Architecture:
-  - Permanent Recurring Narrator: stored globally in `cast/narrator/` (same host in EVERY video).
+  - Permanent Recurring Narrator: stored globally in `cast/narrator/` (same host in EVERY video),
+    including reusable lip-sync (`explaining_talk`) and drawn-blink (`neutral_blink`) acting variants.
   - Per-Video Dynamic Cast: episode-specific leaders, diplomats, analysts, and archetypes live
     inside `projects/<slug>/cast/<leader>/<style>/<pose>.png` (NO bloated global cast list).
   - Unified Art Style: Colored 2D Ink Explainer (bold #111111 ink outlines, vibrant flat-plus-one-shadow
@@ -13,7 +14,7 @@ CLI:
   python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "Name" --outfit "..." --appearance "..."
   python engine/cast_manager.py --project projects/<slug> list
   python engine/cast_manager.py --project projects/<slug> missing --leaders narrator <id>
-  python engine/cast_manager.py --project projects/<slug> prompts --leader narrator --style ink --poses neutral explaining pointing smirk
+  python engine/cast_manager.py prompts --leader narrator --style ink
   python engine/cast_manager.py --project projects/<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
 """
 from __future__ import annotations
@@ -30,6 +31,16 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CAST_DIR = ROOT / "cast"
 NARRATOR_CAST_DIR = ROOT / "cast" / "narrator"
 DEFAULT_POSES = ("neutral", "explaining", "pointing", "smirk", "skeptical", "shocked")
+NARRATOR_ACTING_POSES = (
+    "neutral",
+    "neutral_blink",
+    "explaining",
+    "explaining_talk",
+    "pointing",
+    "smirk",
+    "skeptical",
+    "shocked",
+)
 
 sys.path.insert(0, str(ROOT / "engine"))
 import chroma  # noqa: E402
@@ -102,7 +113,13 @@ def register_leader(
     return save_manifest(manifest, target_dir)
 
 
-def resolve_pose_path(leader: str, style: str, pose: str, cast_dir: Path | str | None = None) -> Path | None:
+def resolve_pose_path(
+    leader: str,
+    style: str,
+    pose: str,
+    cast_dir: Path | str | None = None,
+    allow_fallback: bool = True,
+) -> Path | None:
     lid = leader.lower()
     st = (style or "ink").lower()
     ps = (pose or "neutral").lower()
@@ -113,7 +130,6 @@ def resolve_pose_path(leader: str, style: str, pose: str, cast_dir: Path | str |
         search_roots.append(resolve_cast_dir(cast_dir) / lid)
     else:
         search_roots.append(DEFAULT_CAST_DIR / lid)
-    # Permanent recurring narrator lives in cast/narrator/<style>/<pose>.png (and also supports cast/narrator/narrator/...)
     if lid == "narrator":
         search_roots.append(NARRATOR_CAST_DIR)
         search_roots.append(NARRATOR_CAST_DIR / "narrator")
@@ -123,16 +139,17 @@ def resolve_pose_path(leader: str, style: str, pose: str, cast_dir: Path | str |
             p = root / sc / f"{ps}.png"
             if p.is_file():
                 return p
-            fb = root / sc / "neutral.png"
-            if fb.is_file():
-                return fb
-        # Direct flat layout fallback inside cast/narrator/<pose>.png
+            if allow_fallback:
+                fb = root / sc / "neutral.png"
+                if fb.is_file():
+                    return fb
         flat_p = root / f"{ps}.png"
         if flat_p.is_file():
             return flat_p
-        flat_fb = root / "neutral.png"
-        if flat_fb.is_file():
-            return flat_fb
+        if allow_fallback:
+            flat_fb = root / "neutral.png"
+            if flat_fb.is_file():
+                return flat_fb
     return None
 
 
@@ -143,10 +160,26 @@ def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, b
         if bg == "white"
         else "solid flat uniform neon magenta (#FF00FF) background edge to edge, zero gradients, zero floor shadows, zero text"
     )
+    pose_low = pose.lower()
+    if pose_low.endswith("_talk") or pose_low == "talk":
+        base_pose = pose_low.removesuffix("_talk").replace("_", " ") or "explaining"
+        pose_desc = (
+            f"{base_pose} pose with mouth cleanly open mid-speech, keeping the EXACT same head angle, "
+            f"body proportions, outfit, and stance as Pose 0 (reference_image lock)"
+        )
+    elif pose_low.endswith("_blink") or pose_low == "blink":
+        base_pose = pose_low.removesuffix("_blink").replace("_", " ") or "neutral"
+        pose_desc = (
+            f"{base_pose} pose with eyes gently closed in a natural blink and relaxed closed mouth, "
+            f"keeping the EXACT same head angle, body proportions, outfit, and stance as Pose 0 (reference_image lock)"
+        )
+    else:
+        pose_desc = f"{pose.replace('_', ' ')} pose"
+
     return (
         f"Full-body head-to-toe character cutout of {leader_cfg['display_name']}, "
         f"wearing {leader_cfg['outfit_lock']}. Appearance lock: {leader_cfg['appearance_lock']}. "
-        f"Pose and expression: {pose.replace('_', ' ')} pose. "
+        f"Pose and expression: {pose_desc}. "
         f"{style_desc}. Centered with generous margin all around (zero cropping of head, hands, or feet), "
         f"{bg_desc}."
     )
@@ -191,12 +224,12 @@ def main() -> int:
     p_miss = sub.add_parser("missing", help="Show missing poses for requested characters")
     p_miss.add_argument("--leaders", nargs="*", default=None)
     p_miss.add_argument("--styles", nargs="*", default=["ink"])
-    p_miss.add_argument("--poses", nargs="*", default=list(DEFAULT_POSES))
+    p_miss.add_argument("--poses", nargs="*", default=None)
 
     p_pr = sub.add_parser("prompts", help="Generate locked Colored 2D Ink Flow prompts for a character")
     p_pr.add_argument("--leader", required=True)
     p_pr.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
-    p_pr.add_argument("--poses", nargs="*", default=list(DEFAULT_POSES))
+    p_pr.add_argument("--poses", nargs="*", default=None)
     p_pr.add_argument("--bg", default="white", choices=["white", "magenta"])
 
     p_imp = sub.add_parser("import-cutout", help="Key and import a Flow PNG into cast/narrator/ or <project>/cast/")
@@ -229,9 +262,10 @@ def main() -> int:
         targets = args.leaders or list(leaders.keys())
         missing = []
         for lid in targets:
+            pose_list = args.poses or (list(NARRATOR_ACTING_POSES) if lid.lower() == "narrator" else list(DEFAULT_POSES))
             for st in args.styles:
-                for pose in args.poses:
-                    if resolve_pose_path(lid, st, pose, cast_dir=cdir) is None:
+                for pose in pose_list:
+                    if resolve_pose_path(lid, st, pose, cast_dir=cdir, allow_fallback=False) is None:
                         missing.append({"leader": lid, "style": st, "pose": pose})
         print(json.dumps(missing, indent=2))
     elif args.cmd == "prompts":
@@ -239,9 +273,10 @@ def main() -> int:
         if not cfg:
             print(f"Character '{args.leader}' not found in cast_manifest.json", file=sys.stderr)
             return 1
+        pose_list = args.poses or (list(NARRATOR_ACTING_POSES) if args.leader.lower() == "narrator" else list(DEFAULT_POSES))
         out = [
             {"leader": args.leader, "style": args.style, "pose": pose, "prompt": build_flow_prompt(args.leader, cfg, args.style, pose, args.bg)}
-            for pose in args.poses
+            for pose in pose_list
         ]
         print(json.dumps(out, indent=2))
     elif args.cmd == "import-cutout":

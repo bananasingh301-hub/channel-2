@@ -6,7 +6,7 @@ Canonical JSON structures produced and consumed across the Channel 2 Colored 2D 
 
 ## 1. Cast Manifests (`cast/narrator/cast_manifest.json` & `projects/<slug>/cast/cast_manifest.json`)
 
-- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video, poses in `cast/narrator/ink/<pose>.png`).
+- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video; poses in `cast/narrator/ink/<pose>.png`, including reusable acting variants `explaining_talk.png` and `neutral_blink.png`).
 - **Per-Video Dynamic Cast:** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
 
 ```json
@@ -67,7 +67,7 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "bbox_start": [35, 5, 105, 45],
       "bbox_end": [50, 8, 95, 38],
       "highlights": {"IND": "#F59E0B", "IRN": "#EF4444"},
-      "routes": [{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#2563EB"}],
+      "routes": [{"waypoints": [[56.3, 26.6], [66.0, 22.0], [72.8, 19.0]], "color": "#2563EB", "label": "CRUDE LANE"}],
       "pins": [{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}],
       "transition_out": {"type": "blur_cut", "dur": 0.20}
     },
@@ -96,7 +96,12 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
           "height_frac": 0.74,
           "enter": "slide_left",
           "shadow": true,
-          "pose_cycle": {"poses": ["explaining", "pointing", "smirk"], "interval_s": 0.50}
+          "pose": "explaining",
+          "talk_pose": "explaining_talk",
+          "blink_pose": "neutral_blink",
+          "blink_interval_s": 3.2,
+          "lip_sync": true,
+          "torso_emphasis": true
         }
       ],
       "stat_card": {"value": "+$41B", "label": "IMPORT BILL", "anchor": "top-right"},
@@ -131,11 +136,20 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 }
 ```
 
+### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Graceful Fallback)
+- `lip_sync`: `true` (default for `leader: "narrator"` when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (default `"host"` for narrator).
+- `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for syllable lip-sync (overrides subtitle auto-sync).
+- `talk_pose`: pose name for open-mouth frames (auto-checks `<cur_pose>_talk` and `explaining_talk` if omitted; falls back cleanly to base pose if PNG doesn't exist).
+- `blink_pose`: pose name for drawn blinks (auto-checks `<cur_pose>_blink` and `neutral_blink`).
+- `blink_times`: `[1.4, 3.6]` (explicit local timestamps) or `blink_interval_s`: `3.2` (natural periodic blinks starting after `1.3s`, `blink_dur: 0.12s`).
+- `torso_emphasis`: `true` (default) — subtle `1.5%` feet-locked vertical emphasis pulse on active spoken word beats.
+
 ### Key Guardrails Enforced by `render_geo.py --validate-only`
 - `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
 - `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame.
-- **Mandatory `2.0s` / `4.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion (`camera.keys`, `pose_cycle`/`poses`, `path_move`, `fx`, `stat_card`, or `living_plate`) are rejected; any `cutout`/`split` scene `> 4.0s` is rejected unless explicitly flagged.
-- `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center).
+- **Hard Anti-Repetition Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`); zero back-to-back duplicate `(plate, camera_angle)`.
+- **Mandatory `2.0s` / `4.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion (`camera.keys`, `pose_cycle`/`poses`, `speaking_windows`/`lip_sync`, `path_move`, `fx`, `stat_card`, or `living_plate`) are rejected; any `cutout`/`split` scene `> 4.0s` is rejected unless explicitly flagged.
+- `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
 - `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
 - `ai_loop`: requires `clip_path` pointing to a targeted `3s` `360p` `1 take` `Omni 1.2 Flash` loop (zero living-leader deepfakes).
 

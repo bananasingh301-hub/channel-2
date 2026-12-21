@@ -5,6 +5,8 @@ render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolit
 Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft from change-:
   - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
   - Permanent recurring Narrator (cast/narrator/) + per-video dynamic cast (projects/<slug>/cast/)
+  - Lightweight acting life: Whisper-synced / speaking_windows lip-sync (talk_pose), drawn blinking
+    (blink_pose + blink_times / blink_interval_s), and subtle feet-locked speaking torso emphasis
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds + hard plate anti-repetition caps
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -149,7 +151,7 @@ def _has_camera_motion(scene: dict) -> bool:
 
 
 def _validate_actors_style(sid: str, actors: list, style: str, errs: list[str]) -> bool:
-    """Validate actor style lock and return True if any actor has pose swap / pose_cycle / path motion."""
+    """Validate actor style lock and return True if any actor has pose swap / pose_cycle / lip-sync / path motion."""
     has_motion = False
     for a in actors:
         if not isinstance(a, dict):
@@ -166,6 +168,8 @@ def _validate_actors_style(sid: str, actors: list, style: str, errs: list[str]) 
             len(a.get("poses") or []) >= 2
             or len(((a.get("pose_cycle") or {}).get("poses") or [])) >= 2
             or isinstance(a.get("path_move"), dict)
+            or bool(a.get("speaking_windows"))
+            or bool(a.get("lip_sync"))
         ):
             has_motion = True
     return has_motion
@@ -247,7 +251,7 @@ def validate_blueprint(bp: dict) -> list[str]:
             has_active_motion = has_actor_motion or has_cam or has_fx or bool(s.get("stat_card")) or bool(s.get("living_plate"))
             if dur > 2.0 and not has_active_motion:
                 errs.append(
-                    f"[{sid}] Static cutout hold ({dur:.2f}s > 2.0s mandatory cut limit) without camera.keys, pose_cycle/poses, path_move, fx, or stat_card."
+                    f"[{sid}] Static cutout hold ({dur:.2f}s > 2.0s mandatory cut limit) without camera.keys, pose_cycle/poses, speaking_windows, path_move, fx, or stat_card."
                 )
             if dur > 4.0 and not s.get("allow_long_hold"):
                 errs.append(
@@ -263,7 +267,7 @@ def validate_blueprint(bp: dict) -> list[str]:
             has_active_motion = has_actor_motion or has_cam or has_fx
             if dur > 2.0 and not has_active_motion:
                 errs.append(
-                    f"[{sid}] Static split hold ({dur:.2f}s > 2.0s mandatory cut limit) without camera.keys, pose_cycle/poses, or fx."
+                    f"[{sid}] Static split hold ({dur:.2f}s > 2.0s mandatory cut limit) without camera.keys, pose_cycle/poses, speaking_windows, or fx."
                 )
             if dur > 4.0 and not s.get("allow_long_hold"):
                 errs.append(f"[{sid}] Split scene ({dur:.2f}s > 4.0s max active-hold ceiling).")
@@ -403,6 +407,127 @@ def _resolve_actor_pose(actor: dict, local_t: float) -> tuple[str, float]:
     return cur_pose, max(0.0, local_t - swap_at)
 
 
+def _is_actor_speaking(
+    actor: dict,
+    local_t: float,
+    global_t: float,
+    subs: list[dict] | None = None,
+) -> tuple[bool, bool, float]:
+    """Return (is_speaking, mouth_open, beat_tau_s) from explicit speaking_windows or Whisper subtitles.
+
+    - Explicit `speaking_windows: [[t0, t1], ...]` (local scene seconds) toggles mouth open/closed
+      on a crisp syllable cadence (`0.14s`) strictly inside those windows.
+    - Otherwise, when `lip_sync: true` (or default for `leader == "narrator"` with subtitles present),
+      locks directly to active Whisper words matching `actor["speaker"]` (default `"host"` for narrator)
+      so cameo voices never move the host's mouth and pauses snap closed immediately.
+    """
+    wins = actor.get("speaking_windows")
+    if isinstance(wins, list) and wins:
+        for w in wins:
+            if isinstance(w, (list, tuple)) and len(w) >= 2:
+                w0, w1 = float(w[0]), float(w[1])
+                if w0 <= local_t <= w1:
+                    cadence = max(0.08, float(actor.get("lip_cadence_s", 0.14)))
+                    elapsed = local_t - w0
+                    step = int(elapsed / cadence)
+                    return True, (step % 2 == 0), (elapsed - step * cadence)
+        return False, False, 999.0
+
+    leader = str(actor.get("leader") or "").lower()
+    want_sync = actor.get("lip_sync")
+    if want_sync is False:
+        return False, False, 999.0
+    if want_sync is None and not actor.get("talk_pose") and leader != "narrator":
+        return False, False, 999.0
+
+    if not subs:
+        return False, False, 999.0
+    actor_spk = str(actor.get("speaker") or ("host" if leader == "narrator" else leader)).lower()
+    for cue in subs:
+        if not (float(cue.get("start", 0.0)) <= global_t <= float(cue.get("end", 0.0))):
+            continue
+        words = cue.get("words") or []
+        for wd in words:
+            ws, we = float(wd.get("start", 0.0)), float(wd.get("end", 0.0))
+            if ws <= global_t <= we:
+                w_spk = str(wd.get("speaker") or cue.get("speaker") or "host").lower()
+                if w_spk == actor_spk:
+                    dur_w = max(0.04, we - ws)
+                    tau = global_t - ws
+                    # Open during the first ~72% of each spoken word, briefly close between syllables
+                    mouth_open = (tau / dur_w) <= 0.72
+                    return True, mouth_open, tau
+                return False, False, 999.0
+    return False, False, 999.0
+
+
+def _is_blinking(actor: dict, local_t: float) -> bool:
+    """Return True during drawn blink windows (explicit blink_times or opt-in blink_interval_s)."""
+    blink_dur = max(0.06, float(actor.get("blink_dur", 0.12)))
+    btimes = actor.get("blink_times")
+    if isinstance(btimes, list) and btimes:
+        for bt in btimes:
+            dt = local_t - float(bt)
+            if 0.0 <= dt <= blink_dur:
+                return True
+        return False
+
+    interval = actor.get("blink_interval_s")
+    if interval is None and actor.get("blink_pose"):
+        interval = 3.2
+    if interval is not None:
+        iv = max(1.2, float(interval))
+        # Delay first blink past 1.3s so Frame 0 never opens with closed eyes
+        if local_t >= 1.3:
+            phase = (local_t - 1.3) % iv
+            return phase <= blink_dur
+    return False
+
+
+def _resolve_acting_pose_path(
+    actor: dict,
+    base_pose: str,
+    scene_style: str,
+    cast_dir: Path | None,
+    mouth_open: bool,
+    blinking: bool,
+) -> Path | None:
+    """Resolve optional blink/talk PNG variants cleanly without breaking when a variant PNG doesn't exist."""
+    leader = actor.get("leader", "")
+    pose_paths = actor.get("pose_paths") or {}
+
+    def _try_exact(pose_name: str | None) -> Path | None:
+        if not pose_name:
+            return None
+        if pose_name in pose_paths:
+            p = Path(pose_paths[pose_name])
+            return p if p.is_file() else None
+        if leader:
+            return cast_manager.resolve_pose_path(leader, scene_style, pose_name, cast_dir=cast_dir, allow_fallback=False)
+        return None
+
+    # 1. Drawn blink takes priority on the exact 0.12s blink beat (only if PNG exists)
+    if blinking:
+        for cand in (actor.get("blink_pose"), f"{base_pose}_blink", "neutral_blink"):
+            hit = _try_exact(cand)
+            if hit is not None:
+                return hit
+
+    # 2. Word-synced / speaking_windows open-mouth pose (only if PNG exists)
+    if mouth_open:
+        for cand in (actor.get("talk_pose"), f"{base_pose}_talk", "explaining_talk"):
+            hit = _try_exact(cand)
+            if hit is not None:
+                return hit
+
+    # 3. Default base pose
+    if base_pose in pose_paths:
+        return Path(pose_paths[base_pose])
+    if actor.get("image_path"):
+        return Path(actor["image_path"])
+    return cast_manager.resolve_pose_path(leader, scene_style, base_pose, cast_dir=cast_dir, allow_fallback=True)
+
+
 def _eval_camera(scene: dict, local_t: float, dur: float, actors_pos: dict[str, tuple[float, float, float]]) -> tuple[float, float, float]:
     """Evaluate (zoom, pan_x, pan_y) from scene.camera.keys[] + focus_target + optional handheld sway."""
     cam = scene.get("camera")
@@ -481,23 +606,21 @@ def _paste_actor(
     actor: dict,
     scene_style: str,
     local_t: float,
+    global_t: float,
     dur: float,
     cache: dict[str, Image.Image],
     cast_dir: Path | None = None,
     actors_pos: dict[str, tuple[float, float, float]] | None = None,
+    subs: list[dict] | None = None,
 ) -> None:
     W, H = img.size
     leader = actor.get("leader", "")
     aid = str(actor.get("id") or leader or "actor")
     cur_pose, pose_tau = _resolve_actor_pose(actor, local_t)
+    is_speaking, mouth_open, speak_tau = _is_actor_speaking(actor, local_t, global_t, subs)
+    blinking = _is_blinking(actor, local_t)
 
-    pose_paths = actor.get("pose_paths") or {}
-    if cur_pose in pose_paths:
-        path = Path(pose_paths[cur_pose])
-    elif actor.get("image_path"):
-        path = Path(actor["image_path"])
-    else:
-        path = cast_manager.resolve_pose_path(leader, scene_style, cur_pose, cast_dir=cast_dir)
+    path = _resolve_acting_pose_path(actor, cur_pose, scene_style, cast_dir, mouth_open=mouth_open, blinking=blinking)
     if not path:
         return
     spr = _load_rgba_cached(path, cache)
@@ -532,6 +655,13 @@ def _paste_actor(
     if actor.get("breathing", True) and not isinstance(pm, dict):
         _, sx_b, sy_b = procedural_fx.eval_grounded_breathing(local_t)
 
+    # Subtle feet-locked speaking torso emphasis (1.5% vertical pulse on active word/syllable beats)
+    sx_emp, sy_emp = 1.0, 1.0
+    if actor.get("torso_emphasis", True) and is_speaking and not isinstance(pm, dict) and 0.0 <= speak_tau <= 0.14:
+        e_pulse = math.sin(math.pi * (speak_tau / 0.14))
+        sy_emp = 1.0 + 0.015 * e_pulse
+        sx_emp = 1.0 - 0.006 * e_pulse
+
     sx_pop, sy_pop = 1.0, 1.0
     if actor.get("squash_pop", True) and 0.0 <= pose_tau <= 0.10 and local_t >= 0.01:
         s_pop = math.sin(math.pi * (pose_tau / 0.10))
@@ -539,8 +669,8 @@ def _paste_actor(
         sy_pop = 1.0 - 0.04 * s_pop
 
     base_h = H * h_frac * scale_mult
-    target_h = max(32, int(round(base_h * sy_b * sy_pop)))
-    target_w = max(32, int(round(spr.width * (base_h / max(1, spr.height)) * sx_b * sx_pop)))
+    target_h = max(32, int(round(base_h * sy_b * sy_emp * sy_pop)))
+    target_w = max(32, int(round(spr.width * (base_h / max(1, spr.height)) * sx_b * sx_emp * sx_pop)))
     resized = spr.resize((target_w, target_h), Image.Resampling.LANCZOS)
 
     cx = ax_norm * W + x_off
@@ -580,7 +710,6 @@ def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str,
         elif kind == "spinning_clock":
             spec = dict(fx)
             if stype == "split" and "pos" not in spec:
-                # Avoid straddling the vertical center divider on split-screen panels
                 spec["pos"] = [0.88, 0.16]
                 spec.setdefault("radius_frac", 0.11)
             cinematic_fx.draw_spinning_clock(rgb, spec, local_t, W, H)
@@ -615,7 +744,6 @@ def _draw_stat_card(img: Image.Image, card: dict, local_t: float) -> None:
     cx = int(float(card.get("x", default_x)) * W)
     cy = int(float(card.get("y", default_y)) * H)
 
-    # Clamp strictly inside screen safe zone & above subtitles
     margin_x = max(20, int(W * 0.025))
     margin_top = max(20, int(H * 0.04))
     sub_safe_bot = int(H * (0.66 if H > W else 0.79))
@@ -631,7 +759,6 @@ def _draw_stat_card(img: Image.Image, card: dict, local_t: float) -> None:
     pad_w = max(16, int(cw * 0.10))
     max_tw = max(24, cw - pad_w)
 
-    # Auto-fit font size so long values/labels never clip past card borders
     v_sz = max(20, int(ch * 0.34))
     vfont = _load_font(v_sz)
     while v_sz > 14 and draw.textlength(val, font=vfont) > max_tw:
@@ -703,6 +830,7 @@ def _render_scene_rgb(
     plate_cache: dict[str, Image.Image],
     continuous_cache: dict[str, list[np.ndarray]],
     cast_dir: Path | None,
+    subs: list[dict] | None = None,
 ) -> np.ndarray:
     s0, s1 = float(scene["start"]), float(scene["end"])
     lt = max(0.0, gt - s0)
@@ -746,7 +874,7 @@ def _render_scene_rgb(
             panel = scene.get(key) or {}
             pimg = _make_bg(half, H, style, panel.get("headline", ""), plate_path=panel.get("plate"), plate_cache=plate_cache)
             for actor in panel.get("actors") or []:
-                _paste_actor(pimg, actor, style, lt, dur, sprite_cache, cast_dir=cast_dir)
+                _paste_actor(pimg, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, subs=subs)
             img.paste(pimg, (side_idx * half, 0))
         ImageDraw.Draw(img).line([(half, 0), (half, H)], fill=(17, 17, 17) if style == "ink" else (255, 209, 102), width=6)
         rgb = np.asarray(img, dtype=np.uint8).copy()
@@ -760,7 +888,7 @@ def _render_scene_rgb(
         lframes = continuous_cache[sid_key]
         img = Image.fromarray(lframes[int(round(lt * fps)) % len(lframes)]) if lframes else _make_bg(W, H, style, scene.get("headline", ""))
         for actor in scene.get("actors") or []:
-            _paste_actor(img, actor, style, lt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos)
+            _paste_actor(img, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos, subs=subs)
         rgb = np.asarray(img, dtype=np.uint8).copy()
     elif stype == "continuous":
         sid_key = str(scene.get("id", id(scene)))
@@ -799,7 +927,7 @@ def _render_scene_rgb(
                 arr_p = procedural_fx.apply_subject_dof_blur(arr_p, scene, scene.get("actors") or [])
             img = Image.fromarray(arr_p)
         for actor in scene.get("actors") or []:
-            _paste_actor(img, actor, style, lt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos)
+            _paste_actor(img, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos, subs=subs)
         rgb = np.asarray(img, dtype=np.uint8).copy()
 
     # 1. Apply virtual camera choreography (zoom/pan/focus_target/handheld) to world/characters
@@ -868,7 +996,7 @@ def render_video(bp: dict, out_path: Path) -> Path:
             gt = fi / float(fps)
             s_idx = next((i for i, s in enumerate(scenes) if float(s["start"]) <= gt < float(s["end"])), len(scenes) - 1)
             scene = scenes[s_idx]
-            rgb = _render_scene_rgb(scene, gt, W, H, fps, font_path, sprite_cache, plate_cache, continuous_cache, cast_dir)
+            rgb = _render_scene_rgb(scene, gt, W, H, fps, font_path, sprite_cache, plate_cache, continuous_cache, cast_dir, subs=subs)
 
             # Optional smooth transition_out into the next scene
             tr_out = scene.get("transition_out")
@@ -879,7 +1007,7 @@ def render_video(bp: dict, out_path: Path) -> Path:
                     s_end = float(scene["end"])
                     if gt >= s_end - tdur:
                         u_tr = max(0.0, min(1.0, (gt - (s_end - tdur)) / tdur))
-                        next_rgb = _render_scene_rgb(scenes[s_idx + 1], float(scenes[s_idx + 1]["start"]), W, H, fps, font_path, sprite_cache, plate_cache, continuous_cache, cast_dir)
+                        next_rgb = _render_scene_rgb(scenes[s_idx + 1], float(scenes[s_idx + 1]["start"]), W, H, fps, font_path, sprite_cache, plate_cache, continuous_cache, cast_dir, subs=subs)
                         rgb = _apply_transition(rgb, next_rgb, ttype, u_tr)
 
             if subs and not (scene.get("type") == "continuous" and bool(scene.get("burn_subtitles", False))):

@@ -77,6 +77,12 @@ class TestChannel2Pipeline(unittest.TestCase):
         global_m = cast_manager.load_manifest()
         self.assertIn("narrator", global_m["leaders"])
 
+        # Narrator acting prompts include talk & blink reference locks
+        pr_talk = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "explaining_talk", "white")
+        pr_blink = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "neutral_blink", "white")
+        self.assertIn("mouth cleanly open mid-speech", pr_talk)
+        self.assertIn("eyes gently closed in a natural blink", pr_blink)
+
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             cdir = td / "project_slug" / "cast"
@@ -106,9 +112,68 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(rgba.mode, "RGBA")
             self.assertEqual(rgba.getpixel((0, 0))[3], 0)
 
+            # allow_fallback=False returns None for missing acting variants
+            self.assertIsNone(cast_manager.resolve_pose_path("envoy_a", "ink", "explaining_talk", cast_dir=cdir, allow_fallback=False))
+            self.assertIsNotNone(cast_manager.resolve_pose_path("envoy_a", "ink", "neutral", cast_dir=cdir, allow_fallback=False))
+
             qc_rep = asset_qc.build_qc_sheets(None, str(td / "project_slug"), str(td / "qc"))
             self.assertEqual(qc_rep["cutouts_count"], 1)
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
+
+    def test_acting_lip_sync_blink_and_torso_emphasis(self):
+        subs = [
+            {
+                "start": 0.1,
+                "end": 1.4,
+                "words": [
+                    {"word": "INDIA", "start": 0.1, "end": 0.5, "speaker": "host"},
+                    {"word": "WAIT", "start": 0.8, "end": 1.3, "speaker": "viewer_skeptic"},
+                ],
+            }
+        ]
+        narr = {"leader": "narrator", "pose": "explaining", "blink_times": [1.5]}
+        # Narrator mouth opens during host word, closes during pause & cameo word
+        sp_on, open_on, _ = render_geo._is_actor_speaking(narr, 0.20, 0.20, subs)
+        sp_pause, open_pause, _ = render_geo._is_actor_speaking(narr, 0.65, 0.65, subs)
+        sp_cameo, open_cameo, _ = render_geo._is_actor_speaking(narr, 0.95, 0.95, subs)
+        self.assertTrue(sp_on and open_on)
+        self.assertFalse(sp_pause or open_pause)
+        self.assertFalse(sp_cameo or open_cameo)
+
+        # Explicit speaking_windows overrides subtitle sync
+        win_act = {"leader": "envoy_a", "speaking_windows": [[0.2, 1.0]]}
+        self.assertTrue(render_geo._is_actor_speaking(win_act, 0.25, 0.25, None)[0])
+        self.assertFalse(render_geo._is_actor_speaking(win_act, 1.25, 1.25, None)[0])
+
+        # Blink timing (explicit & periodic)
+        self.assertTrue(render_geo._is_blinking(narr, 1.55))
+        self.assertFalse(render_geo._is_blinking(narr, 0.20))
+        auto_b = {"leader": "narrator", "blink_interval_s": 3.0}
+        self.assertFalse(render_geo._is_blinking(auto_b, 0.10))
+        self.assertTrue(render_geo._is_blinking(auto_b, 1.35))
+
+        # Acting pose resolver swaps to talk/blink PNGs when present, falls back cleanly when absent
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            p_base = td / "base.png"
+            p_talk = td / "talk.png"
+            p_blink = td / "blink.png"
+            for p in (p_base, p_talk, p_blink):
+                Image.new("RGBA", (60, 100), (200, 150, 80, 255)).save(p)
+            act = {
+                "leader": "narrator",
+                "pose": "explaining",
+                "talk_pose": "explaining_talk",
+                "blink_pose": "neutral_blink",
+                "pose_paths": {
+                    "explaining": str(p_base),
+                    "explaining_talk": str(p_talk),
+                    "neutral_blink": str(p_blink),
+                },
+            }
+            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=False, blinking=False), p_base)
+            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=True, blinking=False), p_talk)
+            self.assertEqual(render_geo._resolve_acting_pose_path(act, "explaining", "ink", None, mouth_open=True, blinking=True), p_blink)
 
     def test_india_map_includes_aksai_chin_and_pok(self):
         countries = map_engine.load_countries(high_res=True)
@@ -146,7 +211,6 @@ class TestChannel2Pipeline(unittest.TestCase):
     def test_map_article_and_render_geo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Offline Colored 2D Ink map frame with curved waypoints + route label
             fr = map_engine.render_map_frame(
                 640, 360, [50, -5, 115, 42],
                 highlights={"IND": "#F59E0B", "CHN": "#EF4444"},
@@ -160,7 +224,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(fr.shape, (360, 640, 3))
 
-            # 2) Compact editorial article receipt card
             art = article_clip.render_article_card(
                 640, 360,
                 source="Reuters",
@@ -173,7 +236,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(art.shape, (360, 640, 3))
 
-            # 3) Validator blocks style mix, static > 2s, hold > 4s, clip, AND plate repetition
             bad_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
@@ -191,7 +253,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
 
-            # 4) Valid multi-scene MP4 render with zoomed camera + screen-space stat_card
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
             ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
@@ -219,7 +280,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                         "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "ink",
                         "headline": "KEY SHIFT",
                         "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "narrator:head"}]},
-                        "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST"}],
+                        "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST", "speaking_windows": [[0.1, 0.9]], "blink_times": [0.5]}],
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
                         "fx": [{"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9}],
                     },
