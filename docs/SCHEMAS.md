@@ -6,7 +6,7 @@ Canonical JSON structures produced and consumed across the Channel 2 Colored 2D 
 
 ## 1. Cast Manifests (`cast/narrator/cast_manifest.json` & `projects/<slug>/cast/cast_manifest.json`)
 
-- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video; poses in `cast/narrator/ink/<pose>.png`, including reusable acting variants `explaining_talk.png` and `neutral_blink.png`).
+- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video; **60-pose library** = 20 base poses × 3 pixel-locked states `base`, `<pose>_talk`, `<pose>_blink` in `cast/narrator/ink/<pose>.png`).
 - **Per-Video Dynamic Cast:** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
 
 ```json
@@ -44,7 +44,7 @@ Produced by `tools/run_whisper.py` -> `engine/animlib.py align-words`:
 
 ## 3. `projects/<slug>/geo_blueprint.json` (Main Renderer Input)
 
-Consumed by `tools/anchor_words.py` -> `engine/render_geo.py`.
+Consumed by `tools/anchor_words.py --strict` -> `engine/render_geo.py`.
 Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `"continuous"`, `"ai_loop"`.
 (**`"clip"` is hard-banned.**)
 
@@ -98,9 +98,12 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
           "shadow": true,
           "pose": "explaining",
           "talk_pose": "explaining_talk",
-          "blink_pose": "neutral_blink",
+          "blink_pose": "explaining_blink",
           "blink_interval_s": 3.2,
           "lip_sync": true,
+          "lip_open_s": 0.22,
+          "lip_gap_s": 0.28,
+          "pose_settle_gap_s": 0.25,
           "torso_emphasis": true
         }
       ],
@@ -118,9 +121,8 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "style": "ink",
       "source": "Reuters",
       "date": "Dec 20, 2026",
-      "headline": "Shipping Risk Premiums Surge",
-      "body": "Refiners paid $41B in extra transit and insurance costs.",
-      "highlight": "$41B in extra transit",
+      "screenshot_path": "projects/<slug>/articles/reuters_shipping.png",
+      "highlight_box": [0.12, 0.34, 0.78, 0.42],
       "transition_out": {"type": "paper_rip", "dur": 0.22}
     },
     {
@@ -136,24 +138,26 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 }
 ```
 
-### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Graceful Fallback)
+### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Strict Same-Stance)
 - `lip_sync`: `true` (default for `leader: "narrator"` when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (default `"host"` for narrator).
-- `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for syllable lip-sync (overrides subtitle auto-sync).
-- `talk_pose`: pose name for open-mouth frames (auto-checks `<cur_pose>_talk` and `explaining_talk` if omitted; falls back cleanly to base pose if PNG doesn't exist).
-- `blink_pose`: pose name for drawn blinks (auto-checks `<cur_pose>_blink` and `neutral_blink`).
-- `blink_times`: `[1.4, 3.6]` (explicit local timestamps) or `blink_interval_s`: `3.2` (natural periodic blinks starting after `1.3s`, `blink_dur: 0.12s`).
+- `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for lip-sync (overrides subtitle auto-sync).
+- `lip_open_s` (default `0.22`), `lip_gap_s` (default `0.28`), `pose_settle_gap_s` (default `0.25`) — spaced conversational rhythm with a clean closed-mouth gap between flaps and after pose swaps.
+- `talk_pose` / `blink_pose`: **MUST match the exact same body stance** (e.g., `explaining` -> `explaining_talk` / `explaining_blink`). Auto-checks `<cur_pose>_talk` and `<cur_pose>_blink` ONLY (zero cross-stance fallback; falls back cleanly to `<cur_pose>` if PNG doesn't exist).
+- `blink_times`: `[1.4, 3.6]` or `blink_interval_s`: `3.2` (`blink_dur: 0.12s`).
 - `torso_emphasis`: `true` (default) — subtle `1.5%` feet-locked vertical emphasis pulse on active spoken word beats.
 
 ### Optional Creative Intent Fields on `scenes[]` (Soft Guidance Only, NOT Validator-Blocked)
 - `hero_subject`: brief note naming who/what owns the frame (`"truck_driver"`, `"benapole_gate"`, `"hormuz_map"`, `"isro_article"`).
-- `intro_beat`: `true` on a key character's first appearance (pair with establishing angle, `enter`, optional `focus_target`, and safe label above `y = 0.80`).
-- `reaction_note`: optional beat intent (`"skeptical -> shocked on 'wait what?'"`) matched to the episode Gear (skip goofy reactions on Gear 4). Used to feed Flow Batch 2 `reference_image` reaction variants.
+- `intro_beat`: `true` on a key character's first appearance.
+- `reaction_note`: optional beat intent (`"skeptical -> shocked on 'wait what?'"`) matched to the episode Gear (skip goofy reactions on Gear 4).
 
 ### Key Guardrails Enforced by `render_geo.py --validate-only`
 - `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
 - `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame.
-- **Hard Anti-Repetition Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`); zero back-to-back duplicate `(plate, camera_angle)`.
-- **Mandatory `2.0s` / `4.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion (`camera.keys`, `pose_cycle`/`poses`, `speaking_windows`/`lip_sync`, `path_move`, `fx`, `stat_card`, or `living_plate`) are rejected; any `cutout`/`split` scene `> 4.0s` is rejected unless explicitly flagged.
+- **Compulsory `<= 20%` Narrator Cap:** On `>= 5` scenes, `leader: "narrator"` may appear in at most `floor(0.20 * len(scenes))` scenes (including `split` panels).
+- **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 blank-grid `cutout` scene without a `plate` per episode (`>= 4` scenes).
+- **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion are rejected; any `cutout`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
+- **Real Article Screenshots & Disk File Verification:** `type: "article"` requires real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.
 - `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
 - `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
 - `ai_loop`: requires `clip_path` pointing to a targeted `3s` `360p` `1 take` `Omni 1.2 Flash` loop (zero living-leader deepfakes).
@@ -169,11 +173,11 @@ Supported templates (`TEMPLATES`): `red_bar_slit`, `orb_color_flood`, `portal_re
 
 ## 5. `projects/<slug>/audio_plan.json` (Master Audio Mix Plan)
 
-Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py`:
+Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py` (hard-blocks comedy/meme SFX when `meta.gear == 4`):
 
 ```json
 {
-  "meta": {"vo_path": "projects/<slug>/voiceover.wav", "format": "B", "runtime_s": 480.0, "tail_s": 0.4},
+  "meta": {"vo_path": "projects/<slug>/voiceover.wav", "format": "B", "gear": 2, "runtime_s": 480.0, "tail_s": 0.4},
   "music": [
     {"file": "audio_library/music/educational-presentation-music.mp3", "start": 0.0, "end": 480.0, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "duck": true}
   ],

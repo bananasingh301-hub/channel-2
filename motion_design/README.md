@@ -1,15 +1,14 @@
 # Channel 2 Motion Design (`motion_design/`)
 
-All **HyperFrames** skills, presets, tokens, and assets live cleanly inside this folder — zero clutter in the main workspace root.
+Runtime assets for `engine/render_continuous.py` (HyperFrames/GSAP/SVG inserts).
 
-## Folder Map
-- `assets/` — Pre-baked `grain_tile.png` and offline `gsap-3.14.2.min.js`.
-- `skills/` — Curated motion skills for Channel 2 (`hyperframes`, `hyperframes-cli`, `hyperframes-registry`, `style-sampling`, `vox-explainer`, `p5-paint-animation`).
-- `presets/` — 8 `FRAME.md` design presets (`blue-professional`, `cartesian`, `cobalt-grid`, `biennale-yellow`, `broadside`, `bold-poster`, `editorial-forest`, `blockframe`) + `themes/`.
+## Active Runtime Assets
 - `tokens.css` — Shared CSS design tokens.
+- `assets/grain_tile.png` — Pre-baked film grain overlay (never live SVG `<feTurbulence>`).
+- `assets/gsap-3.14.2.min.js` — Offline GSAP 3.14.2 runtime.
+- `skills/hyperframes/assets/frame-presets/code-editorial/fonts/` — Offline `.woff2` fonts (`Inter`, `EB Garamond`, `JetBrains Mono`).
 
-## Hard Channel 2 Rules Before Using Any Block
-1. **India Map Sovereignty:** Default `world-map` blocks use a non-India-POV world map. **NEVER** render them as-is — always swap GeoJSON to `data/world_countries_ind_10m.geojson` (via `engine/india_map.py`) so Aksai Chin, Shaksgam Valley, PoK, and Siachen stay strictly inside `IND`.
-2. **Zero Lower-Third Credits / Leader Clips:** Ignore `lt-*` source credit bar blocks (`lt-accent-underline`, `lt-clean-bar`, `lt-stack-bars`). Keep source receipts inside editorial article cards.
-3. **Colored 2D Ink Brand Skin:** Keep mounted HyperFrames components aligned with Channel 2's Colored 2D Ink palette (`#fdfae7` warm paper, `#111111` ink, `#ffe619` highlighter, `#f59e0b` India accent) via `tokens.css` and `window.__hyperframes.getVariables()`.
-4. **PowerShell 5.1:** Use `npx.cmd` / `npm.cmd` (not `npx`/`npm`).
+## Hard Channel 2 Rules
+1. **India Map Sovereignty:** Never use non-India-POV world maps — always use `data/world_countries_ind_10m.geojson` via `engine/india_map.py`.
+2. **Zero Lower-Third Credits / Leader Clips:** Never use `lt-*` credit bars or official leader clips.
+3. **Single Source of Truth:** All motion, tone, and visual rules defer exclusively to root `GEMINI.md`, `visual_style.md`, and `voice_style.md` (upstream third-party `SKILL.md` files have been removed so they cannot override Channel 2 rules).

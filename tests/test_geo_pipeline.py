@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import datetime as dt
-import json
 import sys
 import tempfile
 import unittest
@@ -16,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "engine"))
 sys.path.insert(0, str(ROOT / "tools"))
 sys.path.insert(0, str(ROOT / ".agents" / "skills" / "geo-topic-radar" / "scripts"))
+sys.path.insert(0, str(ROOT / ".agents" / "skills" / "geo-audio-designer" / "scripts"))
 
 import anchor_words  # noqa: E402
 import animlib  # noqa: E402
@@ -24,8 +24,12 @@ import asset_qc  # noqa: E402
 import build_subtitles  # noqa: E402
 import cast_manager  # noqa: E402
 import competitor_radar  # noqa: E402
+import india_map  # noqa: E402
+import lint_script  # noqa: E402
 import map_engine  # noqa: E402
+import mix_audio  # noqa: E402
 import news_radar  # noqa: E402
+import procedural_fx  # noqa: E402
 import render_geo  # noqa: E402
 import run_whisper  # noqa: E402
 import tts_scrub  # noqa: E402
@@ -51,6 +55,40 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertIn("Nay-toe", out)
         self.assertIn("R B I", out)
         self.assertIn("1987 to 2026", out)
+
+    def test_script_linter_enforces_anti_fact_dump_and_2_sources(self):
+        good_script = (
+            "[HOST] India just paid 41 billion extra dollars for the exact same oil.\n"
+            "[ARTICLE: Reuters | Dec 20, 2026]\n"
+            "[HOST] Hold onto that question — we are coming right back to it.\n"
+        )
+        good_sources = "- https://www.reuters.com/world/oil-bill\n- https://www.thehindu.com/business/oil-bill\n"
+        self.assertEqual(lint_script.lint_script_text(good_script, good_sources), [])
+
+        bad_script = (
+            "[CLIP: leader_speech.mp4]\n"
+            "[HOST] Imagine in Dec 17, 2026 when 8 tankers paid $38B and $9.1B rose to $12.1B.\n"
+        )
+        bad_sources = "- https://www.example.com/only-one\n"
+        errs = lint_script.lint_script_text(bad_script, bad_sources)
+        self.assertTrue(any("[CLIP:]" in e for e in errs))
+        self.assertTrue(any("Banned opener" in e for e in errs))
+        self.assertTrue(any("Anti-Fact-Dump" in e for e in errs))
+        self.assertTrue(any("2-Source Accuracy" in e for e in errs))
+
+    def test_gear4_comedy_sfx_blocked_in_mix_audio(self):
+        plan_bad = {
+            "meta": {"gear": 4},
+            "sfx": [{"file": "audio_library/foley/failhorn.mp3", "t": 1.0}],
+        }
+        errs = mix_audio.validate_gear4_sfx(plan_bad, manifest_path=str(ROOT / "audio_library" / "manifest.json"))
+        self.assertTrue(any("Gear 4" in e for e in errs))
+
+        plan_ok = {
+            "meta": {"gear": 4},
+            "sfx": [{"file": "audio_library/whooshes/fast-swoosh.mp3", "t": 1.0}],
+        }
+        self.assertEqual(mix_audio.validate_gear4_sfx(plan_ok, manifest_path=str(ROOT / "audio_library" / "manifest.json")), [])
 
     def test_competitor_radar_youtube_api_dotenv_and_velocity(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -128,14 +166,18 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(qc_rep["cutouts_count"], 1)
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
 
-    def test_acting_spaced_lip_sync_and_pose_settle_gap(self):
+    def test_acting_spaced_lip_sync_pose_settle_and_auto_dof_blur(self):
         act = {"leader": "narrator", "speaking_windows": [[0.0, 2.0]], "lip_open_s": 0.22, "lip_gap_s": 0.28, "pose_settle_gap_s": 0.25}
-        # Open during [0.0, 0.22), closed during gap [0.22, 0.50), open again at [0.50, 0.72)
         self.assertTrue(render_geo._is_actor_speaking(act, 0.10, 0.10, None, pose_tau=1.0)[1])
         self.assertFalse(render_geo._is_actor_speaking(act, 0.35, 0.35, None, pose_tau=1.0)[1])
         self.assertTrue(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=1.0)[1])
-        # Pose-change settle gap keeps mouth closed right after a pose switch
         self.assertFalse(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=0.10)[1])
+
+        # Verify plate_blur="auto" actually blurs when Channel 2 leader actor is present
+        sharp = np.zeros((64, 64, 3), dtype=np.uint8)
+        sharp[:, 32:] = 255
+        blurred = procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": "auto"}, [{"leader": "narrator"}])
+        self.assertFalse(np.array_equal(sharp, blurred))
 
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
@@ -154,7 +196,18 @@ class TestChannel2Pipeline(unittest.TestCase):
             a2["pose_paths"]["pointing_talk"] = str(p_point_talk)
             self.assertEqual(render_geo._resolve_acting_pose_path(a2, "pointing", "ink", None, mouth_open=True, blinking=False), p_point_talk)
 
-    def test_india_map_sovereignty_and_domestic_route_never_enters_pakistan(self):
+    def test_india_map_ink_theme_sovereignty_and_domestic_route_never_enters_pakistan(self):
+        ink_bundle = india_map.build_map_svg_bundle(
+            [66, 22, 84, 38],
+            width=1280,
+            height=720,
+            highlights={"IND": "#f59e0b"},
+            routes=[{"from": [77.2, 28.6], "to": [76.1, 34.55], "color": "#2563EB"}],
+            style="ink",
+        )
+        self.assertIn('data-iso="IND"', ink_bundle["svg"])
+        self.assertEqual(len(ink_bundle["routes_xy"]), 1)
+
         countries = map_engine.load_countries(high_res=True)
         fit = map_engine._fit_bbox([66, 22, 84, 38], 1280, 720)
         pts = map_engine._sample_route_points(
@@ -200,19 +253,21 @@ class TestChannel2Pipeline(unittest.TestCase):
                     {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "a"}]},
                     {"id": "s3", "start": 4.5, "end": 6.0, "type": "cutout", "style": "ink", "plate": "p1.png", "camera_angle": "OTS", "actors": [{"leader": "a"}]},
                     {"id": "s4", "start": 6.0, "end": 11.0, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
-                    {"id": "s5", "start": 11.0, "end": 13.0, "type": "article", "style": "ink", "source": "ISRO"},
-                    {"id": "s6", "start": 13.0, "end": 15.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
+                    {"id": "s4b", "start": 11.0, "end": 12.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a"}]},
+                    {"id": "s5", "start": 12.5, "end": 14.5, "type": "article", "style": "ink", "source": "ISRO"},
+                    {"id": "s6", "start": 14.5, "end": 16.5, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
                 ],
             }
-            errs = render_geo.validate_blueprint(bad_bp)
+            errs = render_geo.validate_blueprint(bad_bp, check_files=True)
             self.assertTrue(any("2.0s" in e for e in errs))
             self.assertTrue(any("4.0s" in e for e in errs))
             self.assertTrue(any("screenshot_path" in e for e in errs))
             self.assertTrue(any("disabled" in e.lower() for e in errs))
             self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
+            self.assertTrue(any("blank-grid cap" in e.lower() for e in errs))
+            self.assertTrue(any("missing plate file" in e.lower() for e in errs))
 
-            # Compulsory <= 20% narrator cap & split.left/right.plate counting
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
                 "scenes": [
@@ -256,7 +311,10 @@ class TestChannel2Pipeline(unittest.TestCase):
                         "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "narrator:head"}]},
                         "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST", "speaking_windows": [[0.1, 0.9]], "blink_times": [0.5]}],
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
-                        "fx": [{"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9}],
+                        "fx": [
+                            {"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9},
+                            {"kind": "sweat_drops", "attach_to": {"id": "narrator"}, "start": 0.2, "end": 0.8},
+                        ],
                     },
                 ],
                 "subtitles": [

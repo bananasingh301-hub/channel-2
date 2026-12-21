@@ -3,10 +3,10 @@
 audit_channel2.py - Automated repository self-audit for Channel 2 (Colored 2D Ink Explainer).
 
 Verifies:
-  1. All required docs, permanent narrator cast, schemas, QA plugin/agents, data, and engine files exist.
+  1. All required docs, permanent narrator cast manifest, .env.example, schemas, QA plugin/agents, data, and engine files exist.
   2. Critical JSON configs parse cleanly.
   3. Zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
-  4. Canonical doc & code invariants (Colored 2D Ink, permanent narrator, 2s/4s pacing, India sovereignty) never regress.
+  4. Canonical doc & code invariants (Colored 2D Ink, permanent narrator, 2s/4s pacing, India sovereignty, Gear 4 audio guard) never regress.
   5. India map sovereignty verified mathematically via india_map.verify_india_sovereignty().
   6. Syntax-checks all Channel 2 *.py files and runs --help smoke checks on every CLI tool.
 """
@@ -25,9 +25,11 @@ FAILS: list[str] = []
 REQUIRED_FILES = [
     "GEMINI.md",
     "README.md",
+    ".env.example",
     "voice_style.md",
     "visual_style.md",
     "docs/SCHEMAS.md",
+    "cast/narrator/cast_manifest.json",
     "motion_design/tokens.css",
     "motion_design/assets/grain_tile.png",
     "channels_radar.json",
@@ -42,8 +44,10 @@ REQUIRED_FILES = [
     "engine/article_clip.py",
     "engine/asset_qc.py",
     "tools/news_radar.py",
+    "tools/lint_script.py",
     "tools/tts_scrub.py",
     "tools/anchor_words.py",
+    "tools/flow_scraper.py",
     ".agents/skills/geo-topic-radar/scripts/competitor_radar.py",
     ".agents/skills/geo-video-producer/SKILL.md",
     ".agents/skills/geo-shot-list-gatekeeper/SKILL.md",
@@ -56,7 +60,6 @@ for rel in REQUIRED_FILES:
     if not (ROOT / rel).is_file():
         FAILS.append(f"[MISSING] {rel}")
 
-# Validate critical JSON files
 for rel_json in (
     "channels_radar.json",
     "audio_library/manifest.json",
@@ -70,7 +73,6 @@ for rel_json in (
         except Exception as exc:
             FAILS.append(f"[INVALID JSON] {rel_json}: {exc}")
 
-# Ensure Channel 1 bloat rules, retired sprite sheets, and hardcoded machine paths do NOT leak into active docs/skills
 FORBIDDEN_IN_CH2_DOCS = [
     r"Photorealistic DSLR wide-angle photograph",
     r"4x4 head sheets",
@@ -81,6 +83,7 @@ FORBIDDEN_IN_CH2_DOCS = [
     r"SPRITE_SHEET",
     r"E:\\channel 2",
     r"reference/change-/",
+    r"scraper/scraper_agent\.py",
 ]
 doc_files = [
     ROOT / "GEMINI.md",
@@ -101,9 +104,8 @@ for f in doc_files:
         if re.search(pat, txt, re.IGNORECASE):
             FAILS.append(f"[DOC LEAK] {f.relative_to(ROOT)} matched '{pat}'")
 
-# Canonical doc & code invariants (prevents silent regressions)
 REQUIRED_DOCS_SYMBOLS = {
-    "GEMINI.md": ["Colored 2D Ink", "cast/narrator/", "2.0s", "4.0s", "world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle"],
+    "GEMINI.md": ["Colored 2D Ink", "cast/narrator/", "2.0s", "4.0s", "world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle", "lint_script.py"],
     "visual_style.md": ["Colored 2D Ink", "2.0s", "4.0s", "focus_target", "red_bar_slit", "top-right", "grain_tile.png"],
     ".agents/plugins/geo-qa/agents/fact-script-director.md": ["TWO_SOURCE_ACCURACY", "ZERO_CLIP_ZERO_DEEPFAKE", "VERDICT: APPROVED"],
     ".agents/plugins/geo-qa/agents/asset-qc-director.md": ["qc_plates.png", "qc_cutouts.png", "ASSET_QC_VERDICT: APPROVED"],
@@ -119,9 +121,10 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
 
 REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
-    "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path"],
-    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "ai_loop", "render_completed"],
-    "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA"],
+    "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path", "lock_acting_variant"],
+    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "ai_loop", "render_completed", "blank_grid_cutouts"],
+    "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA", '"ink"'],
+    ".agents/skills/geo-audio-designer/scripts/mix_audio.py": ["validate_gear4_sfx", "TARGET_TP = -1.5"],
 }
 for rel, syms in REQUIRED_CODE_SYMBOLS.items():
     p = ROOT / rel
@@ -131,7 +134,6 @@ for rel, syms in REQUIRED_CODE_SYMBOLS.items():
             if sym not in txt:
                 FAILS.append(f"[CODE REGRESSION] {rel} missing required symbol '{sym}'")
 
-# India Map Sovereignty mathematical check
 sys.path.insert(0, str(ROOT / "engine"))
 try:
     import india_map  # noqa: E402
@@ -141,7 +143,6 @@ try:
 except Exception as exc:
     FAILS.append(f"[SOVEREIGNTY ERROR] {exc}")
 
-# Syntax check every Channel 2 Python file (skip reference/)
 for pyf in sorted(ROOT.rglob("*.py")):
     if "reference" in pyf.parts:
         continue
@@ -150,10 +151,10 @@ for pyf in sorted(ROOT.rglob("*.py")):
     except py_compile.PyCompileError as exc:
         FAILS.append(f"[SYNTAX ERROR] {pyf.relative_to(ROOT)}: {exc}")
 
-# CLI --help smoke checks
 SMOKE_CLIS = [
     ".agents/skills/geo-topic-radar/scripts/competitor_radar.py",
     "tools/news_radar.py",
+    "tools/lint_script.py",
     "tools/tts_scrub.py",
     "tools/merge_vo.py",
     "tools/run_whisper.py",
@@ -170,7 +171,6 @@ SMOKE_CLIS = [
     "engine/chroma.py",
     "engine/qa_sheets.py",
     "engine/asset_qc.py",
-    "engine/spatial_engine.py",
     ".agents/skills/geo-audio-designer/scripts/mix_audio.py",
     ".agents/skills/geo-audio-designer/scripts/index_library.py",
 ]
