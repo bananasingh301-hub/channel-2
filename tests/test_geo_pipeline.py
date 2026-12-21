@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end smoke tests for Channel 2 (E:\\channel 2) geopolitics motion explainer."""
+"""End-to-end smoke tests for Channel 2 Colored 2D Ink Geopolitics Motion Explainer."""
 from __future__ import annotations
 
 import datetime as dt
@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / ".agents" / "skills" / "geo-topic-radar" / "script
 import anchor_words  # noqa: E402
 import animlib  # noqa: E402
 import article_clip  # noqa: E402
+import asset_qc  # noqa: E402
 import build_subtitles  # noqa: E402
 import cast_manager  # noqa: E402
 import competitor_radar  # noqa: E402
@@ -32,10 +33,10 @@ import tts_scrub  # noqa: E402
 class TestChannel2Pipeline(unittest.TestCase):
     def test_tts_scrub_strips_cues_and_expands_terms(self):
         src = (
-            "[STYLE: style3]\n"
+            "[STYLE: ink]\n"
             "[MAP: highlight=IND:#F59E0B,USA:#3B82F6]\n"
-            "[HOST] India signed a $50B trade deal with the US — boosting exports by 14% under NATO rules.\n"
-            "[VOICE: foreign_banker — nervous, quick] Wait... do you even have enough gold?\n"
+            "[HOST] India signed a $50B trade deal with the US — boosting exports by 14% under NATO and RBI rules in 1987–2026.\n"
+            "[VOICE: foreign_banker — nervous, quick] Wait... do you even have ₹50B?\n"
         )
         out = tts_scrub.scrub_for_tts(src)
         self.assertNotIn("[MAP:", out)
@@ -43,9 +44,12 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertIn("[HOST]", out)
         self.assertIn("[VOICE: foreign_banker — nervous, quick]", out)
         self.assertIn("50 billion dollars", out)
+        self.assertIn("50 billion rupees", out)
         self.assertIn("14 percent", out)
         self.assertIn("U S", out)
         self.assertIn("Nay-toe", out)
+        self.assertIn("R B I", out)
+        self.assertIn("1987 to 2026", out)
 
     def test_competitor_radar_velocity_and_cluster(self):
         now = dt.datetime(2026, 12, 20, 4, 0, tzinfo=dt.timezone.utc)
@@ -69,8 +73,11 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertTrue(clusters[0]["verified_2_sources"])
         self.assertGreater(clusters[0]["severity_score"], 0)
 
-    def test_cast_manager_dynamic_per_video_cast(self):
-        # Dynamic per-video cast: no global hardcoded leaders required!
+    def test_cast_manager_permanent_narrator_and_dynamic_per_video_cast(self):
+        # Permanent global narrator is always available in load_manifest()
+        global_m = cast_manager.load_manifest()
+        self.assertIn("narrator", global_m["leaders"])
+
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
             cdir = td / "project_slug" / "cast"
@@ -82,25 +89,30 @@ class TestChannel2Pipeline(unittest.TestCase):
                 cast_dir=cdir,
             )
             manifest = cast_manager.load_manifest(cast_dir=cdir)
+            self.assertIn("narrator", manifest["leaders"])
             self.assertIn("envoy_a", manifest["leaders"])
-            pr1 = cast_manager.build_flow_prompt("envoy_a", manifest["leaders"]["envoy_a"], "style1", "pointing", "white")
+            pr_ink = cast_manager.build_flow_prompt("envoy_a", manifest["leaders"]["envoy_a"], "ink", "pointing", "white")
             pr3 = cast_manager.build_flow_prompt("envoy_a", manifest["leaders"]["envoy_a"], "style3", "stern", "white")
-            self.assertIn("navy suit, red tie", pr1)
-            self.assertIn("navy suit, red tie", pr3)
-            self.assertNotEqual(pr1, pr3)
+            self.assertIn("Colored 2D ink explainer", pr_ink)
+            self.assertIn("navy suit, red tie", pr_ink)
+            self.assertNotEqual(pr_ink, pr3)
 
             raw = td / "raw.png"
             im = Image.new("RGB", (200, 300), (255, 255, 255))
             d = ImageDraw.Draw(im)
             d.rectangle([70, 50, 130, 260], fill=(30, 60, 120), outline=(0, 0, 0), width=4)
             im.save(raw)
-            keyed = cast_manager.import_cutout(raw, "envoy_a", "style1", "neutral", "white", cast_dir=cdir)
+            keyed = cast_manager.import_cutout(raw, "envoy_a", "ink", "neutral", "white", cast_dir=cdir)
             rgba = Image.open(keyed)
             self.assertEqual(rgba.mode, "RGBA")
             self.assertEqual(rgba.getpixel((0, 0))[3], 0)
 
+            # 2-sheet Asset QC builds qc_cutouts.png from project cast/
+            qc_rep = asset_qc.build_qc_sheets(None, str(td / "project_slug"), str(td / "qc"))
+            self.assertEqual(qc_rep["cutouts_count"], 1)
+            self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
+
     def test_india_map_includes_aksai_chin_and_pok(self):
-        # Verify Aksai Chin, Shaksgam Valley, Gilgit-Baltistan, PoK, and Siachen are inside IND.
         countries = map_engine.load_countries(high_res=True)
         ind = next(c for c in countries if "IND" in c["names"])
 
@@ -136,13 +148,13 @@ class TestChannel2Pipeline(unittest.TestCase):
     def test_map_article_and_render_geo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Offline map frame
+            # 1) Offline Colored 2D Ink map frame
             fr = map_engine.render_map_frame(
                 640, 360, [50, -5, 115, 42],
                 highlights={"IND": "#F59E0B", "CHN": "#EF4444"},
-                routes=[{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#38BDF8"}],
+                routes=[{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#2563EB"}],
                 pins=[{"lon": 77.2, "lat": 28.6, "label": "New Delhi"}],
-                style="style3", progress=0.8, title="INDO-PACIFIC TEST",
+                style="ink", progress=0.8, title="INDO-PACIFIC TEST",
             )
             self.assertEqual(fr.shape, (360, 640, 3))
 
@@ -159,45 +171,53 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(art.shape, (360, 640, 3))
 
-            # 3) Validator blocks mixed style1/style3 and disallowed clip scenes
+            # 3) Validator blocks mixed style1/style3, disabled clip scenes, static > 2.0s, and holds > 4.0s
             bad_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 14.0},
                 "scenes": [
                     {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "style1", "actors": [{"leader": "a", "style": "style3"}]},
-                    {"id": "s2", "start": 2.0, "end": 8.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
+                    {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a"}]},
+                    {"id": "s3", "start": 4.5, "end": 9.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
+                    {"id": "s4", "start": 9.5, "end": 12.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
                 ],
             }
             errs = render_geo.validate_blueprint(bad_bp)
-            self.assertGreaterEqual(len(errs), 2)
+            self.assertGreaterEqual(len(errs), 4)
+            self.assertTrue(any("2.0s" in e for e in errs))
+            self.assertTrue(any("4.0s" in e for e in errs))
             self.assertTrue(any("disabled" in e.lower() for e in errs))
 
-            # 4) Valid multi-scene MP4 render + FFmpeg stream integrity check
+            # 4) Valid multi-scene MP4 render with camera.keys, transition_out, fx, and FFmpeg stream integrity check
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
-            ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(10, 10, 10, 255), width=4)
+            ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
             cim.save(cut_png)
 
             bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 3.0},
                 "scenes": [
                     {
-                        "id": "s01", "start": 0.0, "end": 1.0, "type": "map", "style": "style3",
+                        "id": "s01", "start": 0.0, "end": 1.0, "type": "map", "style": "ink",
                         "headline": "HOTSPOT", "bbox_start": [35, 5, 105, 45], "bbox_end": [50, 8, 95, 38],
                         "highlights": {"IND": "#F59E0B", "IRN": "#EF4444"},
-                        "routes": [{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#FFD166"}],
+                        "routes": [{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#2563EB"}],
                         "pins": [{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}],
+                        "transition_out": {"type": "blur_cut", "dur": 0.2},
                     },
                     {
-                        "id": "s02", "start": 1.0, "end": 2.0, "type": "article", "style": "style1",
+                        "id": "s02", "start": 1.0, "end": 2.0, "type": "article", "style": "ink",
                         "source": "UN NEWS", "date": "Dec 20, 2026",
                         "headline": "Joint Statement Issued", "body": "Officials confirmed talks resume next week.",
                         "highlight": "talks resume",
+                        "transition_out": {"type": "whip_pan", "dur": 0.2},
                     },
                     {
-                        "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "style1",
+                        "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "ink",
                         "headline": "KEY SHIFT",
-                        "actors": [{"leader": "modi", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "INDIA"}],
+                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.4, "focus_target": "narrator:head"}]},
+                        "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST"}],
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
+                        "fx": [{"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9}],
                     },
                 ],
                 "subtitles": [
@@ -236,11 +256,9 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertEqual(wait_tok["speaker"], "viewer_skeptic")
         self.assertEqual(rewind_tok["speaker"], "host")
 
-        # Subtitle builder preserves speaker tag
         cues = build_subtitles.build_cues(aligned, portrait=False, max_words=4, max_chars=36)
         self.assertTrue(any(w.get("speaker") == "viewer_skeptic" for c in cues for w in c["words"]))
 
-        # Word anchor resolver snaps scene/morph/SFX cues directly to aligned words
         bp = {
             "scenes": [
                 {"id": "s1", "at_word": "India", "end_word": "extra"},
@@ -264,7 +282,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertIn("COFER", prompt)
 
     def test_pose_cycle_and_ai_loop_validation(self):
-        # pose_cycle resolves rapidly in-place with swap timer (I9O5UBbLcjU pattern)
         actor = {"pose_cycle": {"poses": ["p_a", "p_b", "p_c"], "interval_s": 0.4}}
         p0, tau0 = render_geo._resolve_actor_pose(actor, 0.05)
         p1, tau1 = render_geo._resolve_actor_pose(actor, 0.45)
@@ -275,21 +292,21 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertLessEqual(tau1, 0.10)
         self.assertLessEqual(tau2, 0.10)
 
-        # pose_cycle satisfies anti-slideshow check (> 5.0s) and ai_loop requires clip_path
+        # Active pose_cycle up to 4.0s passes; > 4.0s fails
         bp_ok = {
             "scenes": [
-                {"id": "s1", "start": 0.0, "end": 6.0, "type": "cutout", "style": "style1", "actors": [actor]},
-                {"id": "s2", "start": 6.0, "end": 9.0, "type": "ai_loop", "style": "style3", "clip_path": "loop_360p.mp4"},
+                {"id": "s1", "start": 0.0, "end": 3.8, "type": "cutout", "style": "ink", "actors": [actor]},
+                {"id": "s2", "start": 3.8, "end": 6.8, "type": "ai_loop", "style": "ink", "clip_path": "loop_360p.mp4"},
             ]
         }
         self.assertEqual(render_geo.validate_blueprint(bp_ok), [])
 
-        bp_bad = {"scenes": [{"id": "s1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "style3"}]}
+        bp_bad = {"scenes": [{"id": "s1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink"}]}
         errs = render_geo.validate_blueprint(bp_bad)
         self.assertEqual(len(errs), 1)
         self.assertIn("clip_path", errs[0])
 
-        bp_center = {"scenes": [{"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "style1", "stat_card": {"value": "10", "x": 0.50, "y": 0.50}}]}
+        bp_center = {"scenes": [{"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "stat_card": {"value": "10", "x": 0.50, "y": 0.50}}]}
         self.assertTrue(any("center" in e.lower() for e in render_geo.validate_blueprint(bp_center)))
 
 

@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
 """
-cast_manager.py - Per-Video Dynamic Dual-Style Cast Manager for Channel 2.
+cast_manager.py - Permanent Recurring Narrator + Per-Video Dynamic Cast Manager for Channel 2.
 
-There is NO fixed global cast library. Each video defines and stores its own
-character cutouts inside projects/<slug>/cast/<leader>/<style>/<pose>.png
-(and projects/<slug>/cast/cast_manifest.json) according to who that video needs.
+Architecture:
+  - Permanent Recurring Narrator: stored globally in `cast/narrator/` (same host in EVERY video).
+  - Per-Video Dynamic Cast: episode-specific leaders, diplomats, analysts, and archetypes live
+    inside `projects/<slug>/cast/<leader>/<style>/<pose>.png` (NO bloated global cast list).
+  - Unified Art Style: Colored 2D Ink Explainer (bold #111111 ink outlines, vibrant flat-plus-one-shadow
+    color fills, expressive simple eyes/mouths — never plain B&W stickmen, never mixed anime/DSLR).
 
 CLI:
   python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "Name" --outfit "..." --appearance "..."
   python engine/cast_manager.py --project projects/<slug> list
-  python engine/cast_manager.py --project projects/<slug> missing --leaders <id>
-  python engine/cast_manager.py --project projects/<slug> prompts --leader <id> --style style1 --poses neutral pointing
-  python engine/cast_manager.py --project projects/<slug> import-cutout raw.png --leader <id> --style style1 --pose neutral --bg white
+  python engine/cast_manager.py --project projects/<slug> missing --leaders narrator <id>
+  python engine/cast_manager.py --project projects/<slug> prompts --leader narrator --style ink --poses neutral explaining pointing smirk
+  python engine/cast_manager.py --project projects/<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
 """
 from __future__ import annotations
 
@@ -25,19 +28,27 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CAST_DIR = ROOT / "cast"
-DEFAULT_POSES = ("neutral", "stern", "pointing", "shocked", "smug")
+NARRATOR_CAST_DIR = ROOT / "cast" / "narrator"
+DEFAULT_POSES = ("neutral", "explaining", "pointing", "smirk", "skeptical", "shocked")
 
 sys.path.insert(0, str(ROOT / "engine"))
 import chroma  # noqa: E402
 
 STYLE_PREFIXES = {
+    "ink": (
+        "Colored 2D ink explainer illustration style, bold crisp uniform #111111 ink outlines, "
+        "vibrant rich flat-plus-one-shadow color fills, clean stylized cartoon proportions, "
+        "expressive simple dot eyes and clear readable mouth, warm editorial palette"
+    ),
     "style1": (
-        "Modern clean 2D TV anime cel-shaded style, crisp uniform dark ink outlines, "
-        "vibrant flat-plus-one-shadow coloring, expressive clear eyes, clean professional proportions"
+        "Colored 2D ink explainer illustration style, bold crisp uniform #111111 ink outlines, "
+        "vibrant rich flat-plus-one-shadow color fills, clean stylized cartoon proportions, "
+        "expressive simple dot eyes and clear readable mouth, warm editorial daylight palette"
     ),
     "style3": (
-        "Sharp serious seinen anime editorial illustration style, angular confident linework, "
-        "high-contrast cel shading, dramatic subtle rim light, sleek realistic-leaning proportions"
+        "High-contrast dramatic colored 2D ink explainer illustration style, bold crisp #111111 ink outlines, "
+        "rich saturated flat-plus-deep-shadow coloring with sharp rim highlight, intense serious expression, "
+        "clean stylized cartoon proportions matching the exact same 2D ink world"
     ),
 }
 
@@ -50,12 +61,19 @@ def resolve_cast_dir(cast_dir: Path | str | None = None, project_dir: Path | str
     return DEFAULT_CAST_DIR
 
 
-def load_manifest(cast_dir: Path | str | None = None) -> dict:
+def load_manifest(cast_dir: Path | str | None = None, include_narrator: bool = True) -> dict:
+    merged: dict = {"leaders": {}}
+    if include_narrator:
+        narr_m = NARRATOR_CAST_DIR / "cast_manifest.json"
+        if narr_m.is_file():
+            narr_data = json.loads(narr_m.read_text(encoding="utf-8"))
+            merged["leaders"].update(narr_data.get("leaders") or {})
     cdir = resolve_cast_dir(cast_dir)
     mpath = cdir / "cast_manifest.json"
-    if not mpath.is_file():
-        return {"leaders": {}}
-    return json.loads(mpath.read_text(encoding="utf-8"))
+    if mpath.is_file():
+        proj_data = json.loads(mpath.read_text(encoding="utf-8"))
+        merged["leaders"].update(proj_data.get("leaders") or {})
+    return merged
 
 
 def save_manifest(data: dict, cast_dir: Path | str | None = None) -> Path:
@@ -73,28 +91,53 @@ def register_leader(
     appearance_lock: str,
     cast_dir: Path | str | None = None,
 ) -> Path:
-    cdir = resolve_cast_dir(cast_dir)
-    manifest = load_manifest(cdir)
-    manifest.setdefault("leaders", {})[leader_id.lower()] = {
+    lid = leader_id.lower()
+    target_dir = NARRATOR_CAST_DIR if (lid == "narrator" and cast_dir is None) else resolve_cast_dir(cast_dir)
+    manifest = load_manifest(target_dir, include_narrator=False)
+    manifest.setdefault("leaders", {})[lid] = {
         "display_name": display_name,
         "outfit_lock": outfit_lock,
         "appearance_lock": appearance_lock,
     }
-    return save_manifest(manifest, cdir)
+    return save_manifest(manifest, target_dir)
 
 
 def resolve_pose_path(leader: str, style: str, pose: str, cast_dir: Path | str | None = None) -> Path | None:
-    cdir = resolve_cast_dir(cast_dir)
-    p = cdir / leader.lower() / style.lower() / f"{pose.lower()}.png"
-    if p.is_file():
-        return p
-    # Fallback to neutral in the SAME style only (never cross Style 1 <-> Style 3 silently!)
-    fb = cdir / leader.lower() / style.lower() / "neutral.png"
-    return fb if fb.is_file() else None
+    lid = leader.lower()
+    st = (style or "ink").lower()
+    ps = (pose or "neutral").lower()
+    style_cands = [st] + ([s for s in ("ink", "style1") if s != st] if st in ("ink", "style1") else [])
+
+    search_roots = []
+    if cast_dir is not None:
+        search_roots.append(resolve_cast_dir(cast_dir) / lid)
+    else:
+        search_roots.append(DEFAULT_CAST_DIR / lid)
+    # Permanent recurring narrator lives in cast/narrator/<style>/<pose>.png (and also supports cast/narrator/narrator/...)
+    if lid == "narrator":
+        search_roots.append(NARRATOR_CAST_DIR)
+        search_roots.append(NARRATOR_CAST_DIR / "narrator")
+
+    for root in search_roots:
+        for sc in style_cands:
+            p = root / sc / f"{ps}.png"
+            if p.is_file():
+                return p
+            fb = root / sc / "neutral.png"
+            if fb.is_file():
+                return fb
+        # Direct flat layout fallback inside cast/narrator/<pose>.png
+        flat_p = root / f"{ps}.png"
+        if flat_p.is_file():
+            return flat_p
+        flat_fb = root / "neutral.png"
+        if flat_fb.is_file():
+            return flat_fb
+    return None
 
 
 def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, bg: str = "white") -> str:
-    style_desc = STYLE_PREFIXES.get(style, STYLE_PREFIXES["style1"])
+    style_desc = STYLE_PREFIXES.get(style, STYLE_PREFIXES["ink"])
     bg_desc = (
         "solid flat pure white (#FFFFFF) background edge to edge, zero scenery, zero shadows, zero text"
         if bg == "white"
@@ -110,7 +153,9 @@ def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, b
 
 
 def import_cutout(src: Path, leader: str, style: str, pose: str, bg: str = "white", cast_dir: Path | str | None = None) -> Path:
-    cdir = resolve_cast_dir(cast_dir)
+    lid = leader.lower()
+    st = (style or "ink").lower()
+    ps = (pose or "neutral").lower()
     im = Image.open(src).convert("RGB")
     rgb = np.asarray(im, dtype=np.uint8)
     if bg == "magenta":
@@ -120,46 +165,49 @@ def import_cutout(src: Path, leader: str, style: str, pose: str, bg: str = "whit
     else:
         rgba = np.dstack([rgb, np.full(rgb.shape[:2], 255, dtype=np.uint8)])
 
-    out_path = cdir / leader.lower() / style.lower() / f"{pose.lower()}.png"
+    if lid == "narrator" and cast_dir is None:
+        out_path = NARRATOR_CAST_DIR / st / f"{ps}.png"
+    else:
+        out_path = resolve_cast_dir(cast_dir) / lid / st / f"{ps}.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgba, mode="RGBA").save(out_path)
     return out_path
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Per-Video Dynamic Cast Manager")
-    ap.add_argument("--project", default=None, help="Project folder (stores cast under <project>/cast/)")
+    ap = argparse.ArgumentParser(description="Channel 2 Permanent Narrator + Per-Video Dynamic Cast Manager")
+    ap.add_argument("--project", default=None, help="Project folder (stores episode cast under <project>/cast/)")
     ap.add_argument("--cast-dir", default=None, help="Explicit cast directory override")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    p_reg = sub.add_parser("register", help="Register a character for this video's cast")
+    p_reg = sub.add_parser("register", help="Register a character (or update global narrator if --project is omitted)")
     p_reg.add_argument("--leader", required=True)
     p_reg.add_argument("--name", required=True)
     p_reg.add_argument("--outfit", required=True)
     p_reg.add_argument("--appearance", required=True)
 
-    sub.add_parser("list", help="List characters and cutouts in this cast directory")
+    sub.add_parser("list", help="List permanent narrator and episode characters in this cast directory")
 
     p_miss = sub.add_parser("missing", help="Show missing poses for requested characters")
     p_miss.add_argument("--leaders", nargs="*", default=None)
-    p_miss.add_argument("--styles", nargs="*", default=["style1", "style3"])
+    p_miss.add_argument("--styles", nargs="*", default=["ink"])
     p_miss.add_argument("--poses", nargs="*", default=list(DEFAULT_POSES))
 
-    p_pr = sub.add_parser("prompts", help="Generate locked Flow prompts for a character")
+    p_pr = sub.add_parser("prompts", help="Generate locked Colored 2D Ink Flow prompts for a character")
     p_pr.add_argument("--leader", required=True)
-    p_pr.add_argument("--style", default="style1", choices=["style1", "style3"])
+    p_pr.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_pr.add_argument("--poses", nargs="*", default=list(DEFAULT_POSES))
     p_pr.add_argument("--bg", default="white", choices=["white", "magenta"])
 
-    p_imp = sub.add_parser("import-cutout", help="Key and import a Flow PNG into this video's cast")
+    p_imp = sub.add_parser("import-cutout", help="Key and import a Flow PNG into cast/narrator/ or <project>/cast/")
     p_imp.add_argument("src")
     p_imp.add_argument("--leader", required=True)
-    p_imp.add_argument("--style", required=True, choices=["style1", "style3"])
+    p_imp.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_imp.add_argument("--pose", required=True)
     p_imp.add_argument("--bg", default="white", choices=["white", "magenta", "none"])
 
     args = ap.parse_args()
-    cdir = resolve_cast_dir(args.cast_dir, args.project)
+    cdir = resolve_cast_dir(args.cast_dir, args.project) if (args.cast_dir or args.project) else None
     manifest = load_manifest(cdir)
     leaders = manifest.get("leaders", {})
 
@@ -168,25 +216,28 @@ def main() -> int:
         print(f"Registered '{args.leader.lower()}' in {mpath}")
     elif args.cmd == "list":
         if not leaders:
-            print(f"(no characters registered yet in {cdir})")
+            print("(no characters registered yet)")
             return 0
         for lid, cfg in leaders.items():
-            s1 = sorted(p.stem for p in (cdir / lid / "style1").glob("*.png")) if (cdir / lid / "style1").is_dir() else []
-            s3 = sorted(p.stem for p in (cdir / lid / "style3").glob("*.png")) if (cdir / lid / "style3").is_dir() else []
-            print(f"{lid:12s} ({cfg.get('display_name', '')}) | style1: {s1} | style3: {s3}")
+            base = NARRATOR_CAST_DIR if (lid == "narrator" and cdir is None) else (resolve_cast_dir(cdir) / lid)
+            poses_by_style = {}
+            for st in ("ink", "style1", "style3"):
+                if (base / st).is_dir():
+                    poses_by_style[st] = sorted(p.stem for p in (base / st).glob("*.png"))
+            print(f"{lid:12s} ({cfg.get('display_name', '')}) | {poses_by_style}")
     elif args.cmd == "missing":
         targets = args.leaders or list(leaders.keys())
         missing = []
         for lid in targets:
             for st in args.styles:
                 for pose in args.poses:
-                    if not (cdir / lid / st / f"{pose}.png").is_file():
+                    if resolve_pose_path(lid, st, pose, cast_dir=cdir) is None:
                         missing.append({"leader": lid, "style": st, "pose": pose})
         print(json.dumps(missing, indent=2))
     elif args.cmd == "prompts":
         cfg = leaders.get(args.leader.lower())
         if not cfg:
-            print(f"Character '{args.leader}' not found in {cdir / 'cast_manifest.json'}", file=sys.stderr)
+            print(f"Character '{args.leader}' not found in cast_manifest.json", file=sys.stderr)
             return 1
         out = [
             {"leader": args.leader, "style": args.style, "pose": pose, "prompt": build_flow_prompt(args.leader, cfg, args.style, pose, args.bg)}

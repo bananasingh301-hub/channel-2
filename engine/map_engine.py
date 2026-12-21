@@ -7,7 +7,7 @@ so Aksai Chin, Shaksgam Valley, PoK (Azad Kashmir & Gilgit-Baltistan), and Siach
 are always rendered strictly inside India (IND), with zero internet access.
 
 Supports:
-  - Dark editorial geopolitics theme (style1 clean slate / style3 dramatic war-room)
+  - Colored 2D Ink Explainer map theme ("ink" default) + "style1" / "style3" editorial themes
   - Smooth zoom & pan camera between bounding boxes [lon_min, lat_min, lon_max, lat_max]
   - Country highlighting by ISO_A3, ADM0_A3, or country name (custom colors per country)
   - Animated curved missile/trade/diplomatic route arcs with glowing leading tips
@@ -34,6 +34,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_IND_10M = ROOT / "data" / "world_countries_ind_10m.geojson"
 
 THEMES = {
+    "ink": {
+        "ocean": (219, 234, 246),     # crisp pastel ocean blue (Colored 2D Ink style)
+        "grid": (190, 212, 228),
+        "land": (244, 238, 218),      # warm illustrated paper landmass
+        "border": (26, 26, 26),       # bold ink outlines
+        "coast": (17, 17, 17),
+        "label": (17, 17, 17),
+        "label_stroke": (255, 255, 255),
+    },
     "style1": {
         "ocean": (28, 42, 62),        # deep slate blue (RGB)
         "grid": (46, 65, 92),
@@ -41,14 +50,16 @@ THEMES = {
         "border": (115, 134, 156),
         "coast": (150, 175, 200),
         "label": (245, 248, 252),
+        "label_stroke": (10, 12, 18),
     },
     "style3": {
-        "ocean": (18, 22, 32),        # high-stakes dark war-room
+        "ocean": (18, 22, 32),        # high-stakes dark contrast
         "grid": (38, 44, 58),
         "land": (42, 46, 54),
         "border": (95, 102, 118),
         "coast": (140, 150, 170),
         "label": (255, 240, 210),
+        "label_stroke": (10, 12, 18),
     },
 }
 
@@ -135,7 +146,6 @@ def _fit_bbox(bbox: list[float], W: int, H: int) -> tuple[float, float, float, f
     cy = 0.5 * (lat0 + lat1)
     bw = max(1.0, lon1 - lon0)
     bh = max(1.0, lat1 - lat0)
-    # Cosine latitude correction so countries don't look overly stretched
     cos_lat = max(0.35, math.cos(math.radians(cy)))
     target_ar = W / float(H)
     cur_ar = (bw * cos_lat) / bh
@@ -177,23 +187,21 @@ def render_map_frame(
     highlights: dict[str, str] | None = None,
     routes: list[dict] | None = None,
     pins: list[dict] | None = None,
-    style: str = "style1",
+    style: str = "ink",
     progress: float = 1.0,
     title: str = "",
     high_res: bool = True,
 ) -> np.ndarray:
     """Return an RGB uint8 HxWx3 numpy frame of the map."""
-    theme = THEMES.get(style, THEMES["style1"])
+    theme = THEMES.get(style, THEMES["ink"])
     fit = _fit_bbox(bbox, W, H)
     lon0, lat0, lon1, lat1 = fit
     hl = _normalize_highlights(highlights)
     countries = load_countries(high_res=high_res)
 
-    # Background ocean (BGR for OpenCV)
     ocean_bgr = theme["ocean"][::-1]
     canvas = np.full((H, W, 3), ocean_bgr, dtype=np.uint8)
 
-    # Subtle lat/lon graticule
     grid_bgr = theme["grid"][::-1]
     span = max(lon1 - lon0, lat1 - lat0)
     step = 2 if span <= 15 else (5 if span <= 40 else (10 if span <= 90 else 20))
@@ -208,9 +216,10 @@ def render_map_frame(
 
     land_bgr = theme["land"][::-1]
     border_bgr = theme["border"][::-1]
-    pulse = 0.78 + 0.22 * math.sin(progress * math.pi * 4.0)
+    is_ink = (style == "ink")
+    pulse = 0.88 + 0.12 * math.sin(progress * math.pi * 4.0) if is_ink else (0.78 + 0.22 * math.sin(progress * math.pi * 4.0))
 
-    # Pass 1: base land polygons (render IND last so sovereign border always sits cleanly on top)
+    # Render IND last so India's sovereign border always sits cleanly on top
     ordered = sorted(countries, key=lambda c: 1 if "IND" in c["names"] else 0)
     for c in ordered:
         pts_list = []
@@ -230,12 +239,13 @@ def render_map_frame(
         if matched_rgb is not None:
             fill_rgb = tuple(int(min(255, ch * pulse + (1.0 - pulse) * theme["land"][i])) for i, ch in enumerate(matched_rgb))
             cv2.fillPoly(canvas, pts_list, fill_rgb[::-1], lineType=cv2.LINE_AA)
-            cv2.polylines(canvas, pts_list, True, (255, 255, 255), 2, cv2.LINE_AA)
+            hl_border = (17, 17, 17) if is_ink else (255, 255, 255)
+            cv2.polylines(canvas, pts_list, True, hl_border, 2, cv2.LINE_AA)
         else:
             cv2.fillPoly(canvas, pts_list, land_bgr, lineType=cv2.LINE_AA)
-            cv2.polylines(canvas, pts_list, True, border_bgr, 1, cv2.LINE_AA)
+            cv2.polylines(canvas, pts_list, True, border_bgr, 2 if is_ink else 1, cv2.LINE_AA)
 
-    # Pass 2: animated curved arcs (missile trajectories, trade routes, alliances)
+    # Pass 2: animated curved arcs
     for rt in (routes or []):
         src = rt.get("from")
         dst = rt.get("to")
@@ -264,17 +274,18 @@ def render_map_frame(
         col_rgb = hex_to_rgb(rt.get("color", "#EF4444"))
         col_bgr = col_rgb[::-1]
         thick = max(3, int(H * 0.0045))
-        # Outer glow
-        glow = canvas.copy()
-        cv2.polylines(glow, [arr], False, col_bgr, thick * 3, cv2.LINE_AA)
-        cv2.addWeighted(glow, 0.35, canvas, 0.65, 0.0, dst=canvas)
-        cv2.polylines(canvas, [arr], False, col_bgr, thick, cv2.LINE_AA)
-        # Glowing leading tip
+        if is_ink:
+            cv2.polylines(canvas, [arr], False, (17, 17, 17), thick + 4, cv2.LINE_AA)
+            cv2.polylines(canvas, [arr], False, col_bgr, thick, cv2.LINE_AA)
+        else:
+            glow = canvas.copy()
+            cv2.polylines(glow, [arr], False, col_bgr, thick * 3, cv2.LINE_AA)
+            cv2.addWeighted(glow, 0.35, canvas, 0.65, 0.0, dst=canvas)
+            cv2.polylines(canvas, [arr], False, col_bgr, thick, cv2.LINE_AA)
         tip = tuple(pts[-1])
         cv2.circle(canvas, tip, thick * 2, (255, 255, 255), -1, cv2.LINE_AA)
-        cv2.circle(canvas, tip, thick + 2, col_bgr, 2, cv2.LINE_AA)
+        cv2.circle(canvas, tip, thick + 2, (17, 17, 17) if is_ink else col_bgr, 2, cv2.LINE_AA)
 
-    # Pass 3: subtle dark edge vignette in high-stakes Style 3
     if style == "style3":
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         nx = (xx - 0.5 * W) / (0.5 * W)
@@ -283,7 +294,6 @@ def render_map_frame(
         vig = np.clip(1.0 - 0.42 * np.maximum(0.0, rad - 0.55) ** 1.5, 0.45, 1.0)[..., None]
         canvas = (canvas.astype(np.float32) * vig).astype(np.uint8)
 
-    # Convert to RGB Pillow for crisp anti-aliased pins, labels, and optional map header
     rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(rgb)
     draw = ImageDraw.Draw(img, "RGBA")
@@ -293,22 +303,24 @@ def render_map_frame(
         px, py = _proj(lon, lat, fit, W, H)
         if not (-50 <= px <= W + 50 and -50 <= py <= H + 50):
             continue
-        col_rgb = hex_to_rgb(pin.get("color", "#FFD166"))
+        col_rgb = hex_to_rgb(pin.get("color", "#EF4444" if is_ink else "#FFD166"))
         ring_r = int((12 + 14 * ((progress * 2.5) % 1.0)) * (H / 1080.0))
         dot_r = max(6, int(8 * (H / 1080.0)))
         draw.ellipse([px - ring_r, py - ring_r, px + ring_r, py + ring_r], outline=(*col_rgb, 180), width=3)
-        draw.ellipse([px - dot_r, py - dot_r, px + dot_r, py + dot_r], fill=(*col_rgb, 255), outline=(10, 12, 16, 255), width=2)
+        draw.ellipse([px - dot_r, py - dot_r, px + dot_r, py + dot_r], fill=(*col_rgb, 255), outline=(17, 17, 17, 255), width=2)
         text = str(pin.get("label") or "").strip().upper()
         if text:
             tx, ty = px + dot_r + 10, py - dot_r - 12
-            draw.text((tx, ty), text, font=lbl_font, fill=(*theme["label"], 255), stroke_width=4, stroke_fill=(10, 12, 18, 255))
+            draw.text((tx, ty), text, font=lbl_font, fill=(*theme["label"], 255), stroke_width=4, stroke_fill=(*theme["label_stroke"], 255))
 
     if title:
         tfont = _load_font(max(24, int(H * 0.036)))
         pad_x, pad_y = int(W * 0.03), int(H * 0.035)
         bb = draw.textbbox((0, 0), title.upper(), font=tfont)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
-        draw.rounded_rectangle([pad_x, pad_y, pad_x + tw + 36, pad_y + th + 20], radius=8, fill=(10, 14, 22, 215), outline=(255, 209, 102, 230), width=2)
+        bg_pill = (17, 17, 17, 240) if is_ink else (10, 14, 22, 215)
+        out_pill = (255, 230, 25, 255) if is_ink else (255, 209, 102, 230)
+        draw.rounded_rectangle([pad_x, pad_y, pad_x + tw + 36, pad_y + th + 20], radius=8, fill=bg_pill, outline=out_pill, width=2)
         draw.text((pad_x + 18, pad_y + 8), title.upper(), font=tfont, fill=(255, 255, 255, 255))
 
     return np.asarray(img, dtype=np.uint8)
@@ -347,7 +359,7 @@ def render_map_clip(spec: dict, out_path: Path) -> Path:
                 highlights=spec.get("highlights"),
                 routes=spec.get("routes"),
                 pins=spec.get("pins"),
-                style=spec.get("style", "style1"),
+                style=spec.get("style", "ink"),
                 progress=u,
                 title=spec.get("title", ""),
                 high_res=bool(spec.get("high_res", True)),
@@ -383,7 +395,7 @@ def main() -> int:
     p_fr = sub.add_parser("render-frame", help="Render a single PNG map frame")
     p_fr.add_argument("--bbox", default="45,-5,120,45", help="lon0,lat0,lon1,lat1")
     p_fr.add_argument("--highlight", default="", help="IND:#F59E0B,CHN:#EF4444")
-    p_fr.add_argument("--style", default="style1", choices=["style1", "style3"])
+    p_fr.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_fr.add_argument("--title", default="")
     p_fr.add_argument("--size", default="1920x1080")
     p_fr.add_argument("--out", required=True)
