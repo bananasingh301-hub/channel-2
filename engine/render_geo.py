@@ -5,13 +5,14 @@ render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolit
 Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft from change-:
   - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
   - Permanent recurring Narrator (cast/narrator/) + per-video dynamic cast (projects/<slug>/cast/)
-  - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds (camera keys, pose_cycle, FX, PATH_MOVE)
+  - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds + hard plate anti-repetition caps
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
+  - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
   - Smooth scene transitions (cut, crossfade, blur_cut, whip_pan, whip_blur, zoom_in, zoom_out, flash_cut, paper_rip, smoke_wipe)
   - Grounded life (eval_grounded_breathing, composite_directional_shadow, apply_subject_dof_blur, living_plate warp)
   - Diegetic explainer FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_plume, recoil_blast, sweat_drops)
   - Offline India-accurate animated maps (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside IND)
-  - Highlighted editorial article cards + 2-way split panels + targeted 3s 360p ai_loop + continuous HyperFrames inserts
+  - Compact highlighted editorial article cards + 2-way split panels + targeted 3s 360p ai_loop + continuous HyperFrames inserts
   - Built-in validation + stale-output cleanup + FFmpeg stream-integrity check
 
 CLI:
@@ -194,6 +195,11 @@ def validate_blueprint(bp: dict) -> list[str]:
     if not scenes:
         return errs + ["No scenes found in blueprint."]
 
+    runtime_s = float(meta.get("runtime_s") or max((float(s.get("end", 0)) for s in scenes), default=0.0))
+    plate_cap = 2 if runtime_s <= 65.0 else 3
+    plate_counts: dict[str, int] = {}
+    prev_plate_sig: tuple[str, str] | None = None
+
     for s in scenes:
         sid = s.get("id", "?")
         t0, t1 = float(s.get("start", 0)), float(s.get("end", 0))
@@ -210,6 +216,26 @@ def validate_blueprint(bp: dict) -> list[str]:
             ttype = str(tr_out.get("type") or "cut").lower()
             if ttype not in VALID_TRANSITIONS:
                 errs.append(f"[{sid}] Invalid transition_out.type '{ttype}'. Valid: {sorted(VALID_TRANSITIONS)}")
+
+        # Hard Anti-Repetition Guard: cap plate reuse & ban back-to-back identical (plate, camera_angle)
+        plate_ref = str(s.get("plate") or "").strip()
+        cam_angle = str(s.get("camera_angle") or "eye_level").strip().lower()
+        if plate_ref and not s.get("allow_plate_reuse"):
+            plate_key = Path(plate_ref).name.lower()
+            plate_counts[plate_key] = plate_counts.get(plate_key, 0) + 1
+            if plate_counts[plate_key] > plate_cap:
+                errs.append(
+                    f"[{sid}] Anti-repetition cap exceeded: plate '{plate_key}' used {plate_counts[plate_key]} times "
+                    f"(max {plate_cap} per video). Generate a fresh story-specific plate."
+                )
+            cur_sig = (plate_key, cam_angle)
+            if prev_plate_sig is not None and cur_sig == prev_plate_sig:
+                errs.append(
+                    f"[{sid}] Back-to-back duplicate shot: repeats plate '{plate_key}' with same camera_angle '{cam_angle}'."
+                )
+            prev_plate_sig = cur_sig
+        else:
+            prev_plate_sig = None
 
         has_cam = _has_camera_motion(s)
         has_fx = bool(s.get("fx"))
@@ -242,7 +268,6 @@ def validate_blueprint(bp: dict) -> list[str]:
             if dur > 4.0 and not s.get("allow_long_hold"):
                 errs.append(f"[{sid}] Split scene ({dur:.2f}s > 4.0s max active-hold ceiling).")
         elif stype == "ai_loop":
-            # Allowed strictly for 3s 360p 1-take Omni 1.2 Flash stylized action/ambient loops (ZERO official leader clips / deepfakes)
             if not s.get("clip_path"):
                 errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the 3s 360p loop MP4.")
             _validate_actors_style(sid, s.get("actors") or [], style, errs)
@@ -280,7 +305,6 @@ def _make_bg(
                 img = plate_cache[key].copy()
             else:
                 src = Image.open(p).convert("RGB")
-                # Cover-fit crop to WxH
                 scale = max(W / max(1, src.width), H / max(1, src.height))
                 nw, nh = max(W, int(round(src.width * scale))), max(H, int(round(src.height * scale)))
                 res = src.resize((nw, nh), Image.Resampling.LANCZOS)
@@ -295,15 +319,12 @@ def _make_bg(
 
     if img is None:
         if style == "style3":
-            # Dramatic rich crimson-slate ink canvas
             top = np.array([34, 24, 30], dtype=np.float32)
             bot = np.array([18, 18, 26], dtype=np.float32)
         elif style == "ink":
-            # Clean warm colored paper canvas (Ink Explainer inspired, colored)
             top = np.array([253, 250, 231], dtype=np.float32)
             bot = np.array([242, 236, 214], dtype=np.float32)
         else:
-            # Editorial slate-blue backdrop
             top = np.array([34, 48, 70], dtype=np.float32)
             bot = np.array([18, 25, 38], dtype=np.float32)
         yy = np.linspace(0.0, 1.0, H, dtype=np.float32)[:, None, None]
@@ -493,7 +514,6 @@ def _paste_actor(
     elif enter == "slide_right":
         x_off = W * 0.28 * (1.0 - _ease_out_cubic(u))
 
-    # Optional PATH_MOVE translation/scaling for rigid props, vehicles, tankers, jets
     ax_norm = float(actor.get("x", 0.5))
     ay_norm = float(actor.get("y", 0.96))
     h_frac = float(actor.get("height_frac", 0.78))
@@ -508,7 +528,6 @@ def _paste_actor(
         ay_norm = float(p0[1]) + (float(p1[1]) - float(p0[1])) * pm_u
         scale_mult *= s0 + (s1 - s0) * pm_u
 
-    # Grounded subtle breathing (zero flag sway) + 0.10s +-5% squash-pop on pose swap
     sx_b, sy_b = 1.0, 1.0
     if actor.get("breathing", True) and not isinstance(pm, dict):
         _, sx_b, sy_b = procedural_fx.eval_grounded_breathing(local_t)
@@ -529,7 +548,6 @@ def _paste_actor(
     if actors_pos is not None:
         actors_pos[aid] = (cx / max(1.0, float(W)), by / max(1.0, float(H)), target_h / max(1.0, float(H)))
 
-    # Optional grounded contact shadow
     if actor.get("shadow", False):
         arr_bg = np.asarray(img, dtype=np.uint8).copy()
         procedural_fx.composite_directional_shadow(arr_bg, np.asarray(resized, dtype=np.uint8), int(round(cx)), int(round(by)))
@@ -539,7 +557,6 @@ def _paste_actor(
     py = int(round(by - target_h))
     img.paste(resized, (px, py), resized)
 
-    # Optional crisp name label badge
     label = actor.get("label")
     if label:
         draw = ImageDraw.Draw(img, "RGBA")
@@ -552,7 +569,7 @@ def _paste_actor(
         draw.text((lx + 12, ly + 5), label.upper(), font=lf, fill=(255, 209, 102, 255))
 
 
-def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str, W: int, H: int) -> None:
+def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str, W: int, H: int, stype: str = "cutout") -> None:
     """Apply diegetic cinematic_fx & procedural_fx overlays to an RGB frame in-place."""
     for fx in fx_list or []:
         if not isinstance(fx, dict):
@@ -561,7 +578,12 @@ def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str,
         if kind == "pointer_label":
             cinematic_fx.draw_pointer_label(rgb, fx, local_t, font_path, W, H)
         elif kind == "spinning_clock":
-            cinematic_fx.draw_spinning_clock(rgb, fx, local_t, W, H)
+            spec = dict(fx)
+            if stype == "split" and "pos" not in spec:
+                # Avoid straddling the vertical center divider on split-screen panels
+                spec["pos"] = [0.88, 0.16]
+                spec.setdefault("radius_frac", 0.11)
+            cinematic_fx.draw_spinning_clock(rgb, spec, local_t, W, H)
         elif kind == "target_reticle":
             cinematic_fx.draw_target_reticle(rgb, fx, local_t, {}, {}, (1.0, 0.5, 0.5), W, H)
         elif kind == "fire_aura":
@@ -575,6 +597,7 @@ def _dispatch_fx(rgb: np.ndarray, fx_list: list, local_t: float, font_path: str,
 
 
 def _draw_stat_card(img: Image.Image, card: dict, local_t: float) -> None:
+    """Render screen-space stat_card strictly clamped inside safe margins (never cropped by camera zoom!)."""
     W, H = img.size
     draw = ImageDraw.Draw(img, "RGBA")
     u = _ease_out_back(min(1.0, local_t / 0.28))
@@ -584,20 +607,43 @@ def _draw_stat_card(img: Image.Image, card: dict, local_t: float) -> None:
         return
     anchor = str(card.get("anchor") or "").strip().lower()
     if anchor == "top-right":
-        default_x, default_y = 0.80, 0.22
+        default_x, default_y = 0.79, 0.22
     elif anchor == "bottom-right":
-        default_x, default_y = 0.80, 0.60
+        default_x, default_y = 0.79, 0.58
     else:
-        default_x, default_y = 0.80, 0.24
+        default_x, default_y = 0.79, 0.22
     cx = int(float(card.get("x", default_x)) * W)
     cy = int(float(card.get("y", default_y)) * H)
+
+    # Clamp strictly inside screen safe zone & above subtitles
+    margin_x = max(20, int(W * 0.025))
+    margin_top = max(20, int(H * 0.04))
+    sub_safe_bot = int(H * (0.66 if H > W else 0.79))
+    cx = max(margin_x + cw // 2, min(W - margin_x - cw // 2, cx))
+    cy = max(margin_top + ch // 2, min(sub_safe_bot - ch // 2, cy))
+
     box = [cx - cw // 2, cy - ch // 2, cx + cw // 2, cy + ch // 2]
     accent = (255, 209, 102, 255)
-    draw.rounded_rectangle(box, radius=14, fill=(12, 18, 28, 238), outline=accent, width=4)
+    draw.rounded_rectangle(box, radius=14, fill=(12, 18, 28, 240), outline=accent, width=4)
+
     val = str(card.get("value", ""))
     sub = str(card.get("label", "")).upper()
-    vfont = _load_font(max(24, int(ch * 0.36)))
-    sfont = _load_font(max(16, int(ch * 0.14)))
+    pad_w = max(16, int(cw * 0.10))
+    max_tw = max(24, cw - pad_w)
+
+    # Auto-fit font size so long values/labels never clip past card borders
+    v_sz = max(20, int(ch * 0.34))
+    vfont = _load_font(v_sz)
+    while v_sz > 14 and draw.textlength(val, font=vfont) > max_tw:
+        v_sz -= 2
+        vfont = _load_font(v_sz)
+
+    s_sz = max(14, int(ch * 0.14))
+    sfont = _load_font(s_sz)
+    while s_sz > 11 and draw.textlength(sub, font=sfont) > max_tw:
+        s_sz -= 1
+        sfont = _load_font(s_sz)
+
     vbb = draw.textbbox((0, 0), val, font=vfont)
     sbb = draw.textbbox((0, 0), sub, font=sfont)
     draw.text((cx - (vbb[2] - vbb[0]) // 2, cy - (vbb[3] - vbb[1]) // 2 - int(ch * 0.10)), val, font=vfont, fill=(255, 255, 255, 255))
@@ -715,8 +761,6 @@ def _render_scene_rgb(
         img = Image.fromarray(lframes[int(round(lt * fps)) % len(lframes)]) if lframes else _make_bg(W, H, style, scene.get("headline", ""))
         for actor in scene.get("actors") or []:
             _paste_actor(img, actor, style, lt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos)
-        if scene.get("stat_card"):
-            _draw_stat_card(img, scene["stat_card"], lt)
         rgb = np.asarray(img, dtype=np.uint8).copy()
     elif stype == "continuous":
         sid_key = str(scene.get("id", id(scene)))
@@ -756,17 +800,21 @@ def _render_scene_rgb(
             img = Image.fromarray(arr_p)
         for actor in scene.get("actors") or []:
             _paste_actor(img, actor, style, lt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos)
-        if scene.get("stat_card"):
-            _draw_stat_card(img, scene["stat_card"], lt)
         rgb = np.asarray(img, dtype=np.uint8).copy()
 
-    # Apply virtual camera choreography (zoom/pan/focus_target/handheld)
+    # 1. Apply virtual camera choreography (zoom/pan/focus_target/handheld) to world/characters
     zoom, pan_x, pan_y = _eval_camera(scene, lt, dur, actors_pos)
     rgb = _apply_camera_crop(rgb, zoom, pan_x, pan_y)
 
-    # Apply diegetic explainer FX
+    # 2. Draw screen-space stat_card AFTER camera crop so zooms NEVER slice off right-edge text
+    if scene.get("stat_card") and stype in ("cutout", "ai_loop", "map"):
+        s_img = Image.fromarray(rgb)
+        _draw_stat_card(s_img, scene["stat_card"], lt)
+        rgb = np.asarray(s_img, dtype=np.uint8).copy()
+
+    # 3. Apply diegetic explainer FX in screen space
     if scene.get("fx"):
-        _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H)
+        _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H, stype=stype)
 
     return rgb
 

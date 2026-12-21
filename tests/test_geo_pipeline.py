@@ -74,7 +74,6 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertGreater(clusters[0]["severity_score"], 0)
 
     def test_cast_manager_permanent_narrator_and_dynamic_per_video_cast(self):
-        # Permanent global narrator is always available in load_manifest()
         global_m = cast_manager.load_manifest()
         self.assertIn("narrator", global_m["leaders"])
 
@@ -107,7 +106,6 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(rgba.mode, "RGBA")
             self.assertEqual(rgba.getpixel((0, 0))[3], 0)
 
-            # 2-sheet Asset QC builds qc_cutouts.png from project cast/
             qc_rep = asset_qc.build_qc_sheets(None, str(td / "project_slug"), str(td / "qc"))
             self.assertEqual(qc_rep["cutouts_count"], 1)
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
@@ -148,17 +146,21 @@ class TestChannel2Pipeline(unittest.TestCase):
     def test_map_article_and_render_geo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Offline Colored 2D Ink map frame
+            # 1) Offline Colored 2D Ink map frame with curved waypoints + route label
             fr = map_engine.render_map_frame(
                 640, 360, [50, -5, 115, 42],
                 highlights={"IND": "#F59E0B", "CHN": "#EF4444"},
-                routes=[{"from": [77.2, 28.6], "to": [56.3, 26.6], "color": "#2563EB"}],
-                pins=[{"lon": 77.2, "lat": 28.6, "label": "New Delhi"}],
+                routes=[{
+                    "waypoints": [[56.3, 26.6], [72.0, 12.0], [95.0, 6.0], [103.8, 1.3]],
+                    "color": "#2563EB",
+                    "label": "MALACCA LANE",
+                }],
+                pins=[{"lon": 77.2, "lat": 28.6, "label": "New Delhi"}, {"lon": 103.8, "lat": 1.3, "label": "Singapore"}],
                 style="ink", progress=0.8, title="INDO-PACIFIC TEST",
             )
             self.assertEqual(fr.shape, (360, 640, 3))
 
-            # 2) Article receipt card
+            # 2) Compact editorial article receipt card
             art = article_clip.render_article_card(
                 640, 360,
                 source="Reuters",
@@ -171,23 +173,25 @@ class TestChannel2Pipeline(unittest.TestCase):
             )
             self.assertEqual(art.shape, (360, 640, 3))
 
-            # 3) Validator blocks mixed style1/style3, disabled clip scenes, static > 2.0s, and holds > 4.0s
+            # 3) Validator blocks style mix, static > 2s, hold > 4s, clip, AND plate repetition
             bad_bp = {
-                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 14.0},
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "style1", "actors": [{"leader": "a", "style": "style3"}]},
-                    {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a"}]},
-                    {"id": "s3", "start": 4.5, "end": 9.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
-                    {"id": "s4", "start": 9.5, "end": 12.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "style1", "plate": "p1.png", "actors": [{"leader": "a", "style": "style3"}]},
+                    {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "a"}]},
+                    {"id": "s3", "start": 4.5, "end": 6.0, "type": "cutout", "style": "ink", "plate": "p1.png", "camera_angle": "OTS", "actors": [{"leader": "a"}]},
+                    {"id": "s4", "start": 6.0, "end": 11.0, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
+                    {"id": "s5", "start": 11.0, "end": 13.0, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
                 ],
             }
             errs = render_geo.validate_blueprint(bad_bp)
-            self.assertGreaterEqual(len(errs), 4)
             self.assertTrue(any("2.0s" in e for e in errs))
             self.assertTrue(any("4.0s" in e for e in errs))
             self.assertTrue(any("disabled" in e.lower() for e in errs))
+            self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
+            self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
 
-            # 4) Valid multi-scene MP4 render with camera.keys, transition_out, fx, and FFmpeg stream integrity check
+            # 4) Valid multi-scene MP4 render with zoomed camera + screen-space stat_card
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
             ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
@@ -214,7 +218,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                     {
                         "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "ink",
                         "headline": "KEY SHIFT",
-                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.4, "focus_target": "narrator:head"}]},
+                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "narrator:head"}]},
                         "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST"}],
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
                         "fx": [{"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9}],
@@ -292,7 +296,6 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertLessEqual(tau1, 0.10)
         self.assertLessEqual(tau2, 0.10)
 
-        # Active pose_cycle up to 4.0s passes; > 4.0s fails
         bp_ok = {
             "scenes": [
                 {"id": "s1", "start": 0.0, "end": 3.8, "type": "cutout", "style": "ink", "actors": [actor]},

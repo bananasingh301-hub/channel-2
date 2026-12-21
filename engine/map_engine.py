@@ -10,8 +10,10 @@ Supports:
   - Colored 2D Ink Explainer map theme ("ink" default) + "style1" / "style3" editorial themes
   - Smooth zoom & pan camera between bounding boxes [lon_min, lat_min, lon_max, lat_max]
   - Country highlighting by ISO_A3, ADM0_A3, or country name (custom colors per country)
-  - Animated curved missile/trade/diplomatic route arcs with glowing leading tips
-  - Pulsing city/chokepoint pins with crisp outlined labels
+  - Motion-graphics animated route arcs (multi-point smooth Catmull-Rom/quadratic curves,
+    elevated 3D drop shadows, tapered ink strokes, animated marching flow chevrons,
+    tangent-aligned ink arrowheads, origin anchors, and arrival ripple rings)
+  - Pulsing city/chokepoint pins with subtitle-safe, edge-clamped labels
 
 CLI:
   python engine/map_engine.py render-frame --highlight IND:#F59E0B,USA:#3B82F6 --bbox 55,0,115,40 --out test_map.png
@@ -139,6 +141,11 @@ def _ease_in_out(u: float) -> float:
     return u * u * (3.0 - 2.0 * u)
 
 
+def _ease_in_out_cubic(u: float) -> float:
+    u = max(0.0, min(1.0, u))
+    return 4.0 * u * u * u if u < 0.5 else 1.0 - ((-2.0 * u + 2.0) ** 3) / 2.0
+
+
 def _fit_bbox(bbox: list[float], W: int, H: int) -> tuple[float, float, float, float]:
     """Adjust [lon0, lat0, lon1, lat1] to match aspect ratio W/H cleanly."""
     lon0, lat0, lon1, lat1 = map(float, bbox)
@@ -178,6 +185,217 @@ def _normalize_highlights(highlights: dict[str, str] | None) -> dict[str, tuple[
         rgb = hex_to_rgb(v) if isinstance(v, str) else tuple(int(c) for c in v[:3])
         out[str(k).strip().upper()] = rgb
     return out
+
+
+def _sample_route_points(
+    rt: dict,
+    fit: tuple[float, float, float, float],
+    W: int,
+    H: int,
+    n_samples: int = 96,
+) -> list[tuple[float, float]]:
+    """Sample a smooth curve through either waypoints[] (Catmull-Rom spline) or from->to (quadratic arc)."""
+    wps = rt.get("waypoints")
+    if isinstance(wps, list) and len(wps) >= 2:
+        ctrl_pts = [_proj(float(p[0]), float(p[1]), fit, W, H) for p in wps]
+        if len(ctrl_pts) == 2:
+            p0, p1 = ctrl_pts[0], ctrl_pts[1]
+            mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
+            dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+            arc_h = float(rt.get("arc_height", 0.20)) * dist
+            ctrl = (mx, my - arc_h)
+            return [
+                (
+                    (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * ctrl[0] + s ** 2 * p1[0],
+                    (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * ctrl[1] + s ** 2 * p1[1],
+                )
+                for s in (i / float(n_samples) for i in range(n_samples + 1))
+            ]
+        # Catmull-Rom spline through waypoints so sea lanes curve naturally around peninsulas
+        ext = [ctrl_pts[0]] + ctrl_pts + [ctrl_pts[-1]]
+        segs = len(ctrl_pts) - 1
+        per_seg = max(8, n_samples // segs)
+        pts: list[tuple[float, float]] = []
+        for i in range(segs):
+            p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+            for j in range(per_seg):
+                t = j / float(per_seg)
+                t2, t3 = t * t, t * t * t
+                x = 0.5 * ((2 * p1[0]) + (-p0[0] + p2[0]) * t + (2 * p0[0] - 5 * p1[0] + 4 * p2[0] - p3[0]) * t2 + (-p0[0] + 3 * p1[0] - 3 * p2[0] + p3[0]) * t3)
+                y = 0.5 * ((2 * p1[1]) + (-p0[1] + p2[1]) * t + (2 * p0[1] - 5 * p1[1] + 4 * p2[1] - p3[1]) * t2 + (-p0[1] + 3 * p1[1] - 3 * p2[1] + p3[1]) * t3)
+                pts.append((x, y))
+        pts.append(ctrl_pts[-1])
+        return pts
+
+    src = rt.get("from")
+    dst = rt.get("to")
+    if not src or not dst:
+        return []
+    p0 = _proj(float(src[0]), float(src[1]), fit, W, H)
+    p1 = _proj(float(dst[0]), float(dst[1]), fit, W, H)
+    mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
+    dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+    arc_h = float(rt.get("arc_height", 0.22)) * dist
+    ctrl = (mx, my - arc_h)
+    return [
+        (
+            (1 - s) ** 2 * p0[0] + 2 * (1 - s) * s * ctrl[0] + s ** 2 * p1[0],
+            (1 - s) ** 2 * p0[1] + 2 * (1 - s) * s * ctrl[1] + s ** 2 * p1[1],
+        )
+        for s in (i / float(n_samples) for i in range(n_samples + 1))
+    ]
+
+
+def _draw_animated_route(
+    img: Image.Image,
+    rt: dict,
+    fit: tuple[float, float, float, float],
+    W: int,
+    H: int,
+    progress: float,
+    is_ink: bool,
+) -> None:
+    """Render a motion-graphics quality animated map route with shadow, tapered stroke, flow chevrons, and arrowhead."""
+    pts_full = _sample_route_points(rt, fit, W, H, n_samples=96)
+    if len(pts_full) < 2:
+        return
+
+    t0 = float(rt.get("start_u", 0.0))
+    t1 = float(rt.get("end_u", 0.85))
+    raw_u = max(0.0, min(1.0, (progress - t0) / max(0.01, t1 - t0)))
+    if raw_u <= 0.005:
+        return
+    u = _ease_in_out_cubic(raw_u)
+
+    # Arc-length parameterization so drawing speed & chevron spacing stay uniform along curves
+    cum = [0.0]
+    for i in range(1, len(pts_full)):
+        cum.append(cum[-1] + math.hypot(pts_full[i][0] - pts_full[i - 1][0], pts_full[i][1] - pts_full[i - 1][1]))
+    total_len = cum[-1]
+    if total_len < 4.0:
+        return
+
+    target_len = total_len * u
+    pts: list[tuple[float, float]] = [pts_full[0]]
+    pts_cum: list[float] = [0.0]
+    for i in range(1, len(pts_full)):
+        if cum[i] <= target_len:
+            pts.append(pts_full[i])
+            pts_cum.append(cum[i])
+        else:
+            seg_d = max(1e-6, cum[i] - cum[i - 1])
+            frac = (target_len - cum[i - 1]) / seg_d
+            px = pts_full[i - 1][0] + (pts_full[i][0] - pts_full[i - 1][0]) * frac
+            py = pts_full[i - 1][1] + (pts_full[i][1] - pts_full[i - 1][1]) * frac
+            pts.append((px, py))
+            pts_cum.append(target_len)
+            break
+    if len(pts) < 2:
+        return
+
+    col_rgb = hex_to_rgb(rt.get("color", "#EF4444"))
+    thick = max(4, int(round(H * float(rt.get("width_frac", 0.0062)))))
+    dashed = bool(rt.get("dashed", False))
+    shadow_off = max(4, int(round(H * 0.008)))
+
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay, "RGBA")
+
+    # 1. Soft elevated 3D drop shadow along the map surface (lifts arc off the land)
+    sh_pts = [(p[0] + shadow_off * 0.45, p[1] + shadow_off) for p in pts]
+    od.line(sh_pts, fill=(10, 14, 22, 65 if is_ink else 105), width=thick + 4, joint="curve")
+
+    # 2. Main route body: crisp ink-outlined ribbon (or clean animated dashes)
+    if dashed:
+        dash_len = max(14.0, H * 0.022)
+        gap_len = max(9.0, H * 0.013)
+        period = dash_len + gap_len
+        phase = (progress * total_len * 0.65) % period
+        d_start = -phase
+        while d_start < target_len:
+            a0 = max(0.0, d_start)
+            a1 = min(target_len, d_start + dash_len)
+            if a1 - a0 >= 3.0:
+                seg = [p for p, c in zip(pts, pts_cum) if a0 <= c <= a1]
+                if len(seg) >= 2:
+                    if is_ink:
+                        od.line(seg, fill=(17, 17, 17, 255), width=thick + 5, joint="curve")
+                    od.line(seg, fill=(*col_rgb, 245), width=thick, joint="curve")
+            d_start += period
+    else:
+        # Tapered width from origin (0.65x) to leading head (1.15x) so it feels hand-drawn & kinetic
+        n_segs = len(pts) - 1
+        for i in range(n_segs):
+            frac = i / max(1.0, float(n_segs))
+            w_seg = max(2, int(round(thick * (0.65 + 0.50 * frac))))
+            if is_ink:
+                od.line([pts[i], pts[i + 1]], fill=(17, 17, 17, 255), width=w_seg + 5)
+            else:
+                od.line([pts[i], pts[i + 1]], fill=(*col_rgb, 75), width=w_seg * 2 + 4)
+        for i in range(n_segs):
+            frac = i / max(1.0, float(n_segs))
+            w_seg = max(2, int(round(thick * (0.65 + 0.50 * frac))))
+            od.line([pts[i], pts[i + 1]], fill=(*col_rgb, 255), width=w_seg)
+
+        # Animated bright marching flow chevrons inside the ribbon so route stays alive even when fully drawn
+        chev_spacing = max(36.0, H * 0.058)
+        chev_phase = (progress * 3.0 * chev_spacing) % chev_spacing
+        d_c = chev_phase + 18.0
+        chev_sz = max(5.0, thick * 0.82)
+        while d_c < target_len - max(22.0, thick * 3.0):
+            # Locate point & tangent at arc distance d_c
+            idx = next((k for k in range(1, len(pts_cum)) if pts_cum[k] >= d_c), len(pts_cum) - 1)
+            p_prev, p_cur = pts[idx - 1], pts[idx]
+            ang = math.atan2(p_cur[1] - p_prev[1], p_cur[0] - p_prev[0])
+            cx, cy = p_cur
+            w1 = (cx - chev_sz * math.cos(ang - 0.65), cy - chev_sz * math.sin(ang - 0.65))
+            w2 = (cx - chev_sz * math.cos(ang + 0.65), cy - chev_sz * math.sin(ang + 0.65))
+            od.line([w1, (cx, cy), w2], fill=(255, 255, 255, 215), width=max(2, thick // 3))
+            d_c += chev_spacing
+
+    # 3. Crisp origin anchor dot
+    ox, oy = pts[0]
+    r_orig = max(4, int(round(thick * 0.85)))
+    od.ellipse([ox - r_orig - 2, oy - r_orig - 2, ox + r_orig + 2, oy + r_orig + 2], fill=(17, 17, 17, 255))
+    od.ellipse([ox - r_orig, oy - r_orig, ox + r_orig, oy + r_orig], fill=(255, 255, 255, 255))
+
+    # 4. Tangent-aligned crisp directional arrowhead at the leading tip (NOT a raw circle!)
+    tip = pts[-1]
+    prev_i = max(0, len(pts) - 4)
+    ang_tip = math.atan2(tip[1] - pts[prev_i][1], tip[0] - pts[prev_i][0])
+    head_len = max(14.0, thick * 3.1)
+    head_w = max(9.0, thick * 1.9)
+    tip_front = (tip[0] + math.cos(ang_tip) * (head_len * 0.35), tip[1] + math.sin(ang_tip) * (head_len * 0.35))
+    base_c = (tip_front[0] - math.cos(ang_tip) * head_len, tip_front[1] - math.sin(ang_tip) * head_len)
+    perp_x, perp_y = -math.sin(ang_tip), math.cos(ang_tip)
+    left_w = (base_c[0] + perp_x * head_w, base_c[1] + perp_y * head_w)
+    right_w = (base_c[0] - perp_x * head_w, base_c[1] - perp_y * head_w)
+    notch = (tip_front[0] - math.cos(ang_tip) * (head_len * 0.72), tip_front[1] - math.sin(ang_tip) * (head_len * 0.72))
+    arrow_poly = [tip_front, left_w, notch, right_w]
+    od.polygon(arrow_poly, fill=(*col_rgb, 255), outline=(17, 17, 17, 255) if is_ink else (255, 255, 255, 255))
+    od.line(arrow_poly + [arrow_poly[0]], fill=(17, 17, 17, 255) if is_ink else (255, 255, 255, 255), width=2)
+
+    # 5. Arrival ripple pulse when route reaches destination
+    if raw_u >= 0.92:
+        rip_u = ((progress - t1) * 2.2) % 1.0 if progress >= t1 else (raw_u - 0.92) / 0.08
+        rip_r = int(round(head_len * (0.5 + 1.4 * rip_u)))
+        rip_a = int(round(210 * (1.0 - rip_u)))
+        if rip_a > 10:
+            od.ellipse([tip[0] - rip_r, tip[1] - rip_r, tip[0] + rip_r, tip[1] + rip_r], outline=(*col_rgb, rip_a), width=3)
+
+    # 6. Optional route label pill at midpoint once > 55% drawn
+    r_lbl = str(rt.get("label") or "").strip().upper()
+    if r_lbl and raw_u >= 0.55:
+        mid_pt = pts[len(pts) // 2]
+        lfont = _load_font(max(14, int(H * 0.020)))
+        bb = od.textbbox((0, 0), r_lbl, font=lfont)
+        lw, lh = bb[2] - bb[0], bb[3] - bb[1]
+        lx = max(12, min(W - lw - 28, int(mid_pt[0] - lw * 0.5 - 10)))
+        ly = max(12, min(int(H * 0.76) - lh - 16, int(mid_pt[1] - lh - 18)))
+        od.rounded_rectangle([lx, ly, lx + lw + 20, ly + lh + 10], radius=6, fill=(17, 17, 17, 230), outline=(*col_rgb, 255), width=2)
+        od.text((lx + 10, ly + 4), r_lbl, font=lfont, fill=(255, 255, 255, 255))
+
+    img.paste(overlay, (0, 0), overlay)
 
 
 def render_map_frame(
@@ -245,47 +463,6 @@ def render_map_frame(
             cv2.fillPoly(canvas, pts_list, land_bgr, lineType=cv2.LINE_AA)
             cv2.polylines(canvas, pts_list, True, border_bgr, 2 if is_ink else 1, cv2.LINE_AA)
 
-    # Pass 2: animated curved arcs
-    for rt in (routes or []):
-        src = rt.get("from")
-        dst = rt.get("to")
-        if not src or not dst:
-            continue
-        t0 = float(rt.get("start_u", 0.0))
-        t1 = float(rt.get("end_u", 1.0))
-        u = max(0.0, min(1.0, (progress - t0) / max(0.01, t1 - t0)))
-        if u <= 0.01:
-            continue
-        p0 = _proj(float(src[0]), float(src[1]), fit, W, H)
-        p1 = _proj(float(dst[0]), float(dst[1]), fit, W, H)
-        mx, my = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
-        dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
-        arc_h = float(rt.get("arc_height", 0.22)) * dist
-        ctrl = (mx, my - arc_h)
-        steps = max(2, int(48 * u))
-        pts = []
-        for i in range(steps + 1):
-            s = (i / 48.0)
-            q = 1.0 - s
-            x = q * q * p0[0] + 2.0 * q * s * ctrl[0] + s * s * p1[0]
-            y = q * q * p0[1] + 2.0 * q * s * ctrl[1] + s * s * p1[1]
-            pts.append([int(round(x)), int(round(y))])
-        arr = np.array(pts, dtype=np.int32)
-        col_rgb = hex_to_rgb(rt.get("color", "#EF4444"))
-        col_bgr = col_rgb[::-1]
-        thick = max(3, int(H * 0.0045))
-        if is_ink:
-            cv2.polylines(canvas, [arr], False, (17, 17, 17), thick + 4, cv2.LINE_AA)
-            cv2.polylines(canvas, [arr], False, col_bgr, thick, cv2.LINE_AA)
-        else:
-            glow = canvas.copy()
-            cv2.polylines(glow, [arr], False, col_bgr, thick * 3, cv2.LINE_AA)
-            cv2.addWeighted(glow, 0.35, canvas, 0.65, 0.0, dst=canvas)
-            cv2.polylines(canvas, [arr], False, col_bgr, thick, cv2.LINE_AA)
-        tip = tuple(pts[-1])
-        cv2.circle(canvas, tip, thick * 2, (255, 255, 255), -1, cv2.LINE_AA)
-        cv2.circle(canvas, tip, thick + 2, (17, 17, 17) if is_ink else col_bgr, 2, cv2.LINE_AA)
-
     if style == "style3":
         yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
         nx = (xx - 0.5 * W) / (0.5 * W)
@@ -296,8 +473,15 @@ def render_map_frame(
 
     rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(rgb)
+
+    # Pass 2: motion-graphics animated route arcs (with shadows, tapered ink, flow chevrons & arrowheads)
+    for rt in (routes or []):
+        _draw_animated_route(img, rt, fit, W, H, progress, is_ink)
+
+    # Pass 3: crisp anti-aliased pins & edge/subtitle-safe labels
     draw = ImageDraw.Draw(img, "RGBA")
     lbl_font = _load_font(max(18, int(H * 0.028)))
+    sub_safe_y = int(H * (0.64 if H > W else 0.77))
     for pin in (pins or []):
         lon, lat = float(pin["lon"]), float(pin["lat"])
         px, py = _proj(lon, lat, fit, W, H)
@@ -310,7 +494,11 @@ def render_map_frame(
         draw.ellipse([px - dot_r, py - dot_r, px + dot_r, py + dot_r], fill=(*col_rgb, 255), outline=(17, 17, 17, 255), width=2)
         text = str(pin.get("label") or "").strip().upper()
         if text:
-            tx, ty = px + dot_r + 10, py - dot_r - 12
+            bb = draw.textbbox((0, 0), text, font=lbl_font)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            tx = px - dot_r - tw - 12 if px + dot_r + tw + 20 > W else px + dot_r + 10
+            tx = max(16.0, min(float(W - tw - 16), tx))
+            ty = max(16.0, min(float(sub_safe_y - th), py - dot_r - 12))
             draw.text((tx, ty), text, font=lbl_font, fill=(*theme["label"], 255), stroke_width=4, stroke_fill=(*theme["label_stroke"], 255))
 
     if title:

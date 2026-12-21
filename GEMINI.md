@@ -5,7 +5,7 @@ All skills, QA agents, and scripts in this repository defer exclusively to this 
 ---
 
 ## 1. Mission & Formats
-Fast, credible, conversational **English geopolitics explainers** in a **Colored 2D Ink Explainer** visual style — bold `#111111` ink outlines + vibrant flat-plus-one-shadow colors (never plain B&W stickmen, never generic dark anime war-rooms) — combining **1 permanent recurring Narrator (`cast/narrator/`)**, **per-video dynamic colored 2D ink cast (`projects/<slug>/cast/`)**, **offline India-accurate colored vector maps**, **clean highlighted article cards**, **virtual camera choreography (`focus_target`, `1.0–3.2x`)**, **smooth transitions & diegetic FX**, and **targeted 3s `360p` `Omni 1.2 Flash` `ai_loop` clips** (`1 take` only, zero official leader clips / zero deepfake speech).
+Fast, credible, conversational **English geopolitics explainers** in a **Colored 2D Ink Explainer** visual style — bold `#111111` ink outlines + vibrant flat-plus-one-shadow colors (never plain B&W stickmen, never generic dark anime war-rooms) — combining **1 permanent recurring Narrator (`cast/narrator/`)**, **per-video dynamic colored 2D ink cast (`projects/<slug>/cast/`)**, **offline India-accurate colored vector maps with motion-graphics routes**, **compact highlighted article clippings**, **virtual camera choreography (`focus_target`, `1.0–3.2x`)**, **smooth transitions & diegetic FX**, and **targeted 3s `360p` `Omni 1.2 Flash` `ai_loop` clips** (`1 take` only, zero official leader clips / zero deepfake speech).
 
 - **Main Format (`16:9`, `1920x1080`, 30 fps):** **6–10 minutes** (or up to 15 min for deep dives). Tight chapters — zero course-promo bloat.
 - **Companion Shorts (`9:16`, `1080x1920`, 30 fps):** **45–58 seconds** (strictly `< 60s`).
@@ -45,19 +45,23 @@ Fast, credible, conversational **English geopolitics explainers** in a **Colored
   - **DO NOT use lower-third source credit bars.**
   - **ZERO fake/deepfake AI leader speech.**
 
-## 5. Colored 2D Ink Visual Engine, Permanent Narrator + Dynamic Cast & 2s/4s Pacing
-- **Canonical Visual Bible:** Follow [`visual_style.md`](visual_style.md) — **Colored 2D Ink Explainer** (`style="ink"` default: bold `#111111` ink outlines, rich flat-plus-one-shadow colors, full colored illustrated story scenes + warm `#fdfae7` paper/white data & receipt canvases, plus optional `"style3"` high-contrast dramatic colored ink on Gear 4 crises/verdicts). Never mix conflicting styles inside the same frame.
+## 5. Colored 2D Ink Visual Engine, Permanent Narrator + Dynamic Cast, Anti-Repetition & 2s/4s Pacing
+- **Canonical Visual Bible:** Follow [`visual_style.md`](visual_style.md) — **Colored 2D Ink Explainer** (`style="ink"` default: bold `#111111` ink outlines, rich flat-plus-one-shadow colors, full colored illustrated story scenes + warm `#fdfae7` paper/white data & compact receipt canvases, plus optional `"style3"` high-contrast dramatic colored ink on Gear 4 crises/verdicts). Never mix conflicting styles inside the same frame.
 - **Permanent Recurring Narrator + Per-Video Dynamic Cast (`engine/cast_manager.py`):**
   - **Permanent Narrator (`cast/narrator/`):** The exact same colored 2D ink narrator anchors **every** video (`cast/narrator/cast_manifest.json` + reusable poses: `neutral`, `explaining`, `pointing`, `smirk`, `skeptical`, `shocked`).
   - **Per-Video Dynamic Cast (`projects/<slug>/cast/`):** Create episode-specific leaders, diplomats, bankers, and citizens **per video** on the exact same colored 2D ink base via `cast_manager.py --project projects/<slug>`. Never maintain a bloated global cast list of random leaders.
+- **Hard Anti-Repetition Law (Enforced in `render_geo.py --validate-only`):**
+  - **Plate Reuse Cap:** Max **2 scenes** per background plate in a Short (`<= 65s`) and max **3 scenes** per plate in a long-form video (`> 65s`). Generate fresh story-specific Colored 2D Ink plates via Google Flow for every new beat (never recycle 3 plates across a whole episode).
+  - **Zero Back-to-Back Duplicate Framing:** Never repeat the exact same `(plate, camera_angle)` in consecutive scenes.
 - **Mandatory `2.0s` Cut & `4.0s` Active-Hold Law (HARD BLOCKER):**
   - **Mandatory `<= 2.0s` standard cut:** No static visual may EVER hold longer than **`2.0s`**.
-  - **Up to `4.0s` max active hold:** A scene may hold **`2.0–4.0s`** **ONLY** when something is visibly animating inside the shot — `camera.keys[]` zoom/pan/`focus_target`, `pose_cycle` swaps, `path_move` (tankers/jets/props), animated map routes, diegetic `fx[]` (`pointer_label`, `spinning_clock`, `target_reticle`, `smoke_plume`), or `stat_card` reveal. `render_geo.py --validate-only` enforces both caps.
-- **Camera-Angle Variety, `focus_target` & Smooth Transitions (Ported from `change-`):**
-  - Rotate camera angles across **`eye_level`, `TOP_DOWN`, `OTS`, `CUTAWAY`, `low_angle`, `high_angle`, `side_profile`, and `split_screen`** — zero ping-pong reuse of the same `(pose, plate, framing)` back-to-back.
-  - Use `camera.keys[]` (`zoom: 1.0–3.2x`, `focus_target: "<actor_id>:head|center"`, optional `handheld: true`) so scenes stay alive.
+  - **Up to `4.0s` max active hold:** A scene may hold **`2.0–4.0s`** **ONLY** when something is visibly animating inside the shot — `camera.keys[]` zoom/pan/`focus_target`, `pose_cycle` swaps, `path_move` (tankers/jets/props), animated map routes, diegetic `fx[]`, or `stat_card` reveal. `render_geo.py --validate-only` enforces both caps.
+- **Camera-Angle Variety, `focus_target`, Screen-Space Cards & Smooth Transitions:**
+  - Rotate camera angles across **`eye_level`, `TOP_DOWN`, `OTS`, `CUTAWAY`, `low_angle`, `high_angle`, `side_profile`, and `split_screen`**.
+  - Use `camera.keys[]` (`zoom: 1.0–3.2x`, `focus_target: "<actor_id>:head|center"`, optional `handheld: true`). `stat_card` renders in screen space AFTER camera crop so zooms never clip right-edge text.
   - Pair crisp cuts with smooth `transition_out` (`blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`) and HyperFrames continuous connectors (`red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`).
-  - **Card Anchor Rule:** Never center text boxes/badges/stat cards — anchor strictly **`top-right` or `bottom-right`** above subtitles, and skip cheap repeated rubber stamps.
+  - **Card Anchor Rule:** Anchor stat cards strictly **`top-right` or `bottom-right`** above subtitles (never center), and skip cheap repeated rubber stamps.
+- **Animated Map Routes (`map_engine.py`):** Use curved `waypoints` around coastlines/straits where possible — routes automatically render with 3D drop shadows, tapered ink strokes, animated marching flow chevrons, tangent-aligned ink arrowheads, and arrival ripples (never raw flat lines).
 - **Voice-Switch `pose_cycle` & Targeted `3s` `ai_loop`:**
   - Whenever `[VOICE: <role>]` switches speaker or a reaction lands, cycle **2–4 Pose-0-locked colored ink poses** in-place (`pose_cycle` with `0.10s` `±5%` squash-pop).
   - Reserve `type: "ai_loop"` (`3s`, `360p`, `1 take` only, `Omni 1.2 Flash`) strictly for complex hero actions or living ambient loops too awkward for 2D cutouts (zero official leader clips, zero deepfake speech).
