@@ -351,14 +351,12 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         elif stype == "clip":
             errs.append(f"[{sid}] 'clip' scene type is disabled — Channel 2 forbids official leader clips, lower-third source credit bars, and deepfake AI speech.")
 
-    # Hard Blank-Grid Cap on real episodes (>= 4 scenes): max 1 cutout scene without a literal story plate
     if len(scenes) >= 4 and blank_grid_cutouts > 1:
         errs.append(
             f"Blank-grid cap exceeded: {blank_grid_cutouts} cutout scenes have no 'plate' (max 1 per episode). "
             "Generate literal story-matched Colored 2D Ink plates via Google Flow."
         )
 
-    # Compulsory 20% narrator cap on real episodes (>= 5 scenes)
     if len(scenes) >= 5:
         narr_share = narrator_scenes / float(len(scenes))
         max_narr = int(math.floor(len(scenes) * 0.20))
@@ -830,7 +828,6 @@ def _dispatch_fx(
             aid = att.get("id") if isinstance(att, dict) else spec.get("actor_id")
             if aid and aid in apos and "wx" not in spec:
                 ax, ay_bot, ah = apos[aid]
-                # Outer-right temple of the actor's head
                 sx, sy = _world_to_cropped_norm(ax + ah * 0.10, max(0.08, ay_bot - ah * 0.84), zoom, pan_x, pan_y)
                 spec["wx"], spec["wy"] = sx, sy
                 spec.pop("attach_to", None)
@@ -1017,7 +1014,7 @@ def _render_scene_rgb(
                 cmeta = dict(cspec.get("meta") or {})
                 cmeta.setdefault("size", [W, H])
                 cmeta.setdefault("fps", fps)
-                cmeta.setdefault("style", style if style in VALID_STYLES else "ink")
+                cmeta.setdefault("style", "style3" if style == "style3" else "style1")
                 cspec["meta"] = cmeta
                 with tempfile.TemporaryDirectory() as _td:
                     c_out = Path(_td) / f"cont_{sid_key}.mp4"
