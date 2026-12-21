@@ -3,13 +3,13 @@
 build_subtitles.py - Deterministic zero-token subtitle compiler from words.json.
 
 Groups 100% of aligned spoken words from words.json into crisp, non-overlapping rhythmic
-subtitle cues (default 1-2 words / <=13 chars at y=0.74 for Format A 9:16 Shorts).
-Pass --blueprint to lock every cue strictly inside its scene's [start, end] window so
-zero words ever bleed across scene cuts.
+subtitle cues (default 1-2 words / <=13 chars for Format A 9:16 Shorts; 4 words / <=36 chars
+for Format B/C 16:9). Pass --blueprint to lock every cue strictly inside its scene's [start, end]
+window so zero words ever bleed across scene cuts.
 
 Usage:
-  python .agents/skills/animator/scripts/build_subtitles.py projects/<slug>/words.json \
-         --blueprint projects/<slug>/animation_blueprint.json --format A --out projects/<slug>/subtitles_seed.json
+  python engine/build_subtitles.py projects/<slug>/words.json \
+         --blueprint projects/<slug>/geo_blueprint_timed.json --format B --out projects/<slug>/subtitles_seed.json
 """
 import argparse
 import json
@@ -103,7 +103,6 @@ def build_cues(
     if cur:
         chunks.append(cur)
 
-    # Merge orphan 1-word chunks only within the same scene window and max_chars ceiling
     merged: list[list[dict]] = []
     for ch in chunks:
         same_scene = True
@@ -172,8 +171,8 @@ def build_cues(
 def main():
     ap = argparse.ArgumentParser(description="Deterministically build 100%-coverage subtitles[] from words.json.")
     ap.add_argument("words_json", help="Path to aligned words.json")
-    ap.add_argument("--blueprint", default=None, help="Optional animation_blueprint.json to lock cues inside scene windows")
-    ap.add_argument("--format", choices=["A", "B", "C"], default="A", help="Video format (A=9:16 portrait, B/C=16:9 landscape)")
+    ap.add_argument("--blueprint", default=None, help="Optional geo_blueprint_timed.json to lock cues inside scene windows")
+    ap.add_argument("--format", choices=["A", "B", "C"], default="B", help="Video format (A=9:16 portrait, B/C=16:9 landscape)")
     ap.add_argument("--max-words", type=int, default=None, help="Max words per cue (default 2 for Format A Shorts, 4 for Format B/C)")
     ap.add_argument("--max-chars", type=int, default=None, help="Max characters per cue (default 13 for Format A, 36 for Format B/C)")
     ap.add_argument("--out", required=True, help="Output JSON path (or '-' for stdout)")

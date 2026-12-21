@@ -2,20 +2,18 @@
 """
 india_map.py - Offline India-POV SVG Map Bundle Generator for HyperFrames & continuous scenes.
 
-Strictly reuses E:\\channel 2\\data\\world_countries_ind_10m.geojson via map_engine.load_countries(high_res=True)
+Strictly reuses data/world_countries_ind_10m.geojson via map_engine.load_countries(high_res=True)
 so Aksai Chin, Shaksgam Valley, PoK (Azad Kashmir & Gilgit-Baltistan), and Siachen Glacier
 always stay strictly inside India (IND). Never fetches online map tiles or HyperFrames' built-in world-map.
 
-Designed for fast CPU rendering in Playwright Chromium:
-  - Uses layered crisp SVG strokes (no slow <feGaussianBlur> or <feTurbulence> filters).
-  - Applies conservative pixel-space vertex thinning to non-IND neighbors (while keeping IND razor-sharp).
-  - Returns exact projected pixel coordinates for pins, routes, and India's anchor centroid so
-    continuous transitions (orb_color_flood, line_to_route) lock cleanly onto geography.
+Supports "ink" (Colored 2D Ink Explainer default), "style1", and "style3" themes, plus
+intelligent straight-by-default & IND-sovereign route geometry (domestic IND->IND routes never
+bulge across Pakistan).
 
 CLI:
   python engine/india_map.py verify
   python engine/india_map.py project --bbox 32,2,96,38 --lon 78.96 --lat 20.59
-  python engine/india_map.py render-svg --bbox 32,2,96,38 --highlight IND:#F59E0B,IRN:#EF4444 --out map.svg
+  python engine/india_map.py render-svg --bbox 32,2,96,38 --highlight IND:#F59E0B,IRN:#EF4444 --style ink --out map.svg
 """
 from __future__ import annotations
 
@@ -49,6 +47,18 @@ MUST_BE_INDIA: dict[str, tuple[float, float]] = {
 }
 
 SVG_THEMES: dict[str, dict[str, str]] = {
+    "ink": {
+        "ocean_a": "#e2f0fa",
+        "ocean_b": "#cde2f2",
+        "grid": "rgba(30, 58, 95, 0.14)",
+        "land": "#f4eeda",
+        "border": "#1a1a1a",
+        "india_default": "#f59e0b",
+        "india_stroke": "#111111",
+        "highlight_stroke": "#111111",
+        "label": "#111111",
+        "label_stroke": "#ffffff",
+    },
     "style1": {
         "ocean_a": "#1e3048",
         "ocean_b": "#0d1624",
@@ -121,7 +131,6 @@ def validate_bbox(bbox: list[float] | tuple[float, float, float, float]) -> tupl
 
 
 def fit_bbox(bbox: list[float] | tuple[float, float, float, float], width: int, height: int) -> tuple[float, float, float, float]:
-    """Cosine-latitude corrected bbox fitting to preserve country proportions."""
     validate_bbox(bbox)
     return map_engine._fit_bbox(list(bbox), int(width), int(height))
 
@@ -140,7 +149,6 @@ def project_point(
 
 
 def _thin_ring_px(xs: np.ndarray, ys: np.ndarray, tol_px: float) -> tuple[np.ndarray, np.ndarray]:
-    """Fast sequential screen-space vertex thinning (keeps endpoints & corners >= tol_px apart)."""
     n = len(xs)
     if tol_px <= 0.0 or n <= 8:
         return xs, ys
@@ -194,7 +202,6 @@ def _sanitize_svg_id(raw: Any, fallback: str) -> str:
 
 
 def _estimate_centroid_xy(rings_xy: list[tuple[np.ndarray, np.ndarray]]) -> tuple[float, float] | None:
-    """Area-weighted polygon centroid (shoelace formula) of the largest ring, with safe mean fallback."""
     best_ring = None
     best_area = -1.0
     best_signed = 0.0
@@ -237,23 +244,37 @@ def _build_arc_spec(
     bbox_fit: tuple[float, float, float, float],
     width: int,
     height: int,
+    countries: list[dict] | None = None,
 ) -> dict[str, Any] | None:
-    src = rt.get("from")
-    dst = rt.get("to")
-    if src is None or dst is None:
-        return None
-    slon, slat = _check_lonlat(src, f"route[{idx}].from")
-    dlon, dlat = _check_lonlat(dst, f"route[{idx}].to")
-    x0, y0 = project_point(slon, slat, bbox_fit, width, height)
-    x1, y1 = project_point(dlon, dlat, bbox_fit, width, height)
-    mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
-    dist = math.hypot(x1 - x0, y1 - y0)
-    arc_h = float(rt.get("arc_height", 0.22)) * dist
-    if not math.isfinite(arc_h):
-        raise ValueError(f"route[{idx}].arc_height must be finite")
-    # Positive arc_height curves upward by default (negative y in SVG); allow negative to curve south.
-    cx, cy = mx, my - arc_h
-    d = f"M{x0:.1f},{y0:.1f} Q{cx:.1f},{cy:.1f} {x1:.1f},{y1:.1f}"
+    """Build sovereign-safe SVG path (straight by default; curved only on curve='arc', explicit arc_height, or waypoints[])."""
+    if rt.get("waypoints"):
+        for wi, wp in enumerate(rt["waypoints"]):
+            _check_lonlat(wp, f"route[{idx}].waypoints[{wi}]")
+        pts = map_engine._sample_route_points(rt, bbox_fit, width, height, countries=countries, n_samples=48)
+        if len(pts) < 2:
+            return None
+        d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}" + "".join(f" L{p[0]:.1f},{p[1]:.1f}" for p in pts[1:])
+        x0, y0 = pts[0]
+        x1, y1 = pts[-1]
+        cx, cy = pts[len(pts) // 2]
+    else:
+        src = rt.get("from")
+        dst = rt.get("to")
+        if src is None or dst is None:
+            return None
+        _check_lonlat(src, f"route[{idx}].from")
+        _check_lonlat(dst, f"route[{idx}].to")
+        if "arc_height" in rt and rt["arc_height"] is not None:
+            if not math.isfinite(float(rt["arc_height"])):
+                raise ValueError(f"route[{idx}].arc_height must be finite")
+        pts = map_engine._sample_route_points(rt, bbox_fit, width, height, countries=countries, n_samples=32)
+        if len(pts) < 2:
+            return None
+        x0, y0 = pts[0]
+        x1, y1 = pts[-1]
+        cx, cy = pts[len(pts) // 2]
+        d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}" + "".join(f" L{p[0]:.1f},{p[1]:.1f}" for p in pts[1:])
+
     color = str(rt.get("color") or "#ef4444").strip()
     rid = _sanitize_svg_id(rt.get("id"), f"arc-{idx}")
     scale_ref = min(height, width * 1.15)
@@ -284,7 +305,7 @@ def build_map_svg_bundle(
     highlights: dict[str, str] | None = None,
     routes: list[dict[str, Any]] | None = None,
     pins: list[dict[str, Any]] | None = None,
-    style: str = "style3",
+    style: str = "ink",
     simplify_px: float = 2.0,
     india_simplify_px: float = 0.35,
     margin_frac: float = 0.35,
@@ -296,7 +317,7 @@ def build_map_svg_bundle(
 ) -> dict[str, Any]:
     """Build an offline India-POV SVG map bundle ready to drop into HyperFrames/GSAP HTML."""
     if style not in SVG_THEMES:
-        raise ValueError(f"Unsupported map style '{style}' (expected 'style1' or 'style3').")
+        raise ValueError(f"Unsupported map style '{style}' (expected 'ink', 'style1', or 'style3').")
     width = int(width)
     height = int(height)
     if width <= 0 or height <= 0:
@@ -356,7 +377,7 @@ def build_map_svg_bundle(
             fill = matched_col or theme["land"]
             stroke = theme["india_stroke"] if matched_col else theme["border"]
             sw = 2.4 if matched_col else 1.2
-            op = "0.90" if matched_col else "1"
+            op = "0.92" if matched_col else "1"
             ind_paths.append(
                 f'<path class="map-country map-ind" data-iso="IND" d="{d_all}" '
                 f'fill="{html.escape(fill)}" fill-opacity="{op}" stroke="{stroke}" '
@@ -365,17 +386,16 @@ def build_map_svg_bundle(
         elif matched_col is not None:
             hl_paths.append(
                 f'<path class="map-country map-hl" d="{d_all}" '
-                f'fill="{html.escape(matched_col)}" fill-opacity="0.72" stroke="{theme["highlight_stroke"]}" '
-                f'stroke-width="1.5" stroke-linejoin="round"/>'
+                f'fill="{html.escape(matched_col)}" fill-opacity="0.78" stroke="{theme["highlight_stroke"]}" '
+                f'stroke-width="1.6" stroke-linejoin="round"/>'
             )
         else:
             base_paths.append(
                 f'<path class="map-country" d="{d_all}" '
                 f'fill="{theme["land"]}" stroke="{theme["border"]}" '
-                f'stroke-width="0.9" stroke-linejoin="round"/>'
+                f'stroke-width="{"1.2" if style == "ink" else "0.9"}" stroke-linejoin="round"/>'
             )
 
-    # Graticule lines (adaptive step so tight regional zooms still show subtle lines)
     grat_lines: list[str] = []
     if show_graticule:
         span = max(lon1 - lon0, lat1 - lat0)
@@ -396,11 +416,10 @@ def build_map_svg_bundle(
             _, y = project_point(0.0, lat, bbox_fit, width, height)
             grat_lines.append(f'<line x1="{-width * 0.4:.1f}" y1="{y:.1f}" x2="{width * 1.4:.1f}" y2="{y:.1f}" stroke="{theme["grid"]}" stroke-width="1"/>')
 
-    # Routes (layered glow + sharp core = fast on CPU, no feGaussianBlur)
     routes_xy: list[dict[str, Any]] = []
     route_els: list[str] = []
     for idx, rt in enumerate(routes or []):
-        spec = _build_arc_spec(rt, idx, bbox_fit, width, height)
+        spec = _build_arc_spec(rt, idx, bbox_fit, width, height, countries=countries)
         if not spec:
             continue
         routes_xy.append(spec)
@@ -421,7 +440,6 @@ def build_map_svg_bundle(
                 f'fill="none" stroke="{col}" stroke-width="{sw:.1f}" stroke-linecap="round" opacity="{spec["opacity"]:.2f}"/>'
             )
 
-    # Pins (scale by min(height, width * 1.15) so 9:16 portrait labels stay crisp and compact)
     pins_xy: list[dict[str, Any]] = []
     pin_els: list[str] = []
     scale_ref = min(height, width * 1.15)
@@ -434,7 +452,7 @@ def build_map_svg_bundle(
             continue
         plon, plat = _check_lonlat([p["lon"], p["lat"]], f"pin[{idx}]")
         px, py = project_point(plon, plat, bbox_fit, width, height)
-        col = html.escape(str(p.get("color") or "#ffe619"))
+        col = html.escape(str(p.get("color") or ("#ef4444" if style == "ink" else "#ffe619")))
         lbl = str(p.get("label") or "").strip().upper()
         anchor = str(p.get("label_anchor") or ("end" if px > width * 0.62 else "start"))
         dx = float(p.get("label_dx", -dx_pad if anchor == "end" else dx_pad))
@@ -476,7 +494,6 @@ def build_map_svg_bundle(
         ind_xy = project_point(78.96, 20.59, bbox_fit, width, height)
     ind_xy = (round(ind_xy[0], 1), round(ind_xy[1], 1))
 
-    # NOTE: Order puts base land -> highlighted neighbors -> IND on top so sovereign border is unmistakable!
     paths_html = "\n".join(base_paths + hl_paths + ind_paths)
     grad_id = f"{html.escape(svg_id)}-ocean"
     svg = (
@@ -555,7 +572,7 @@ def main() -> int:
     p_svg.add_argument("--bbox", default="34,2,96,39", help="lon0,lat0,lon1,lat1")
     p_svg.add_argument("--size", default="1920x1080")
     p_svg.add_argument("--highlight", default="IND:#F59E0B", help="IND:#F59E0B,IRN:#EF4444")
-    p_svg.add_argument("--style", default="style3", choices=["style1", "style3"])
+    p_svg.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
     p_svg.add_argument("--simplify-px", type=float, default=2.0)
     p_svg.add_argument("--out", required=True)
 

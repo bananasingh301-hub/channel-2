@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, 4x3 --batch sheets, or --full-video sheets (including split_screen motion)."""
+"""qa_sheets.py - Generate 6-frame contact sheet + onion-skin trail, 4x3 --batch sheets, or --full-video sheets (including split_screen & path_move motion)."""
 import argparse
 import json
 import os
@@ -15,6 +15,20 @@ if _SCRIPT_DIR not in sys.path:
 from animlib import iter_scene_panels
 
 ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "DISINTEGRATE", "KEYFRAME_TRACK"}
+
+
+def _scene_has_onion_motion(scene: dict) -> bool:
+    for _, p in iter_scene_panels(scene, scene.get("id", "scene")):
+        for a in (p.get("actors") or []):
+            if isinstance(a, dict) and (a.get("class") in ONION_CLASSES or isinstance(a.get("path_move"), dict)):
+                return True
+    if scene.get("type") == "split":
+        for side_k in ("left", "right"):
+            panel = scene.get(side_k) or {}
+            for a in (panel.get("actors") or []):
+                if isinstance(a, dict) and isinstance(a.get("path_move"), dict):
+                    return True
+    return False
 
 
 def _read_frames(video_path, n_grid=6, n_onion=12, make_onion=True, fracs=None):
@@ -83,11 +97,7 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
         with open(blueprint_path, "r", encoding="utf-8") as bf:
             bp = json.load(bf)
         for s in bp.get("scenes", []):
-            if any(
-                a.get("class") in ONION_CLASSES
-                for _, p in iter_scene_panels(s, s.get("id", "scene"))
-                for a in (p.get("actors") or [])
-            ):
+            if _scene_has_onion_motion(s):
                 onion_scenes.add(s["id"].lower())
 
     out_dir = os.path.dirname(out_prefix)
@@ -126,7 +136,7 @@ def build_batch_qa(videos, out_prefix, blueprint_path=None):
 
 
 def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
-    """Extract 2 frames per scene (25% and 75%) across 100% of scenes + onion-skin sheets for motion scenes (incl. split_screen)."""
+    """Extract 2 frames per scene (25% and 75%) across 100% of scenes + onion-skin sheets for motion scenes."""
     from PIL import Image, ImageDraw
     os.makedirs(out_dir, exist_ok=True)
     with open(blueprint_path, "r", encoding="utf-8") as f:
@@ -171,13 +181,8 @@ def build_full_video_qa_sheets(video_path, blueprint_path, out_dir):
             created.append(out_p)
             print("Saved", out_p, f"({len(samples)} frames)")
 
-        # Emit onion-skin trails for scenes with ONION_CLASSES (including inside split_screen panels)
         for s in scenes:
-            if not any(
-                a.get("class") in ONION_CLASSES
-                for _, p in iter_scene_panels(s, s.get("id", "scene"))
-                for a in (p.get("actors") or [])
-            ):
+            if not _scene_has_onion_motion(s):
                 continue
             f0 = min(total - 1, max(0, int(round(float(s["start"]) * fps))))
             f1 = min(total - 1, max(f0 + 1, int(round(float(s["end"]) * fps))))
@@ -205,14 +210,14 @@ if __name__ == "__main__":
     ap.add_argument("videos", nargs="+", help="one preview MP4 (single mode) or up to 4+ MP4s (--batch mode)")
     ap.add_argument("--out-prefix", default="qa", help="output prefix for _contact.png / _onion.png")
     ap.add_argument("--batch", action="store_true", help="stitch up to 4 scenes per 4x3 mega-contact-sheet PNG")
-    ap.add_argument("--blueprint", help="optional animation_blueprint.json to emit _onion.png for motion classes")
+    ap.add_argument("--blueprint", help="optional geo_blueprint_timed.json to emit _onion.png for motion scenes")
     ap.add_argument("--skip-onion", action="store_true", help="skip _onion.png in single-scene mode")
     ap.add_argument("--full-video", action="store_true", help="extract 25%% and 75%% frames across 100%% of scenes")
     a = ap.parse_args()
 
     if a.full_video:
         if not a.blueprint:
-            raise SystemExit("--full-video requires --blueprint <animation_blueprint.json>")
+            raise SystemExit("--full-video requires --blueprint <geo_blueprint_timed.json>")
         build_full_video_qa_sheets(a.videos[0], a.blueprint, a.out_prefix)
     elif a.batch or len(a.videos) > 1:
         for p in build_batch_qa(a.videos, a.out_prefix, blueprint_path=a.blueprint):

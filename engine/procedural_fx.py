@@ -68,14 +68,18 @@ def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: 
 def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict]) -> np.ndarray:
     """
     Auto Shallow Depth-of-Field Blur:
-      - Character visible in frame -> subtle Gaussian blur (sigma=4.8px) so focus locks onto subject.
-      - No character in frame (establishing, vehicle, machine, map) -> 100% sharp background plate.
+      - Character visible in frame (leader or role='character') -> subtle Gaussian blur (sigma=4.8px).
+      - No character in frame (establishing, vehicle, map) -> 100% sharp background plate.
     Override per scene via scene["plate_blur"]: "auto" | 0 | float sigma.
     """
     blur_cfg = scene.get("plate_blur", "auto")
     if blur_cfg == "auto":
         has_character = any(
-            a.get("role") in ("character", "character_head")
+            isinstance(a, dict)
+            and (
+                a.get("role") in ("character", "character_head")
+                or bool(a.get("leader"))
+            )
             for a in (active_actors or [])
         )
         sigma = 4.8 if has_character else 0.0
@@ -448,83 +452,3 @@ def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dic
 
     _alpha_blend_rgba(canvas_rgb, _rot(left_half, tilt_deg), cx - tw // 2 - sep_px, cy - th // 2, 1.0, premultiplied=True)
     _alpha_blend_rgba(canvas_rgb, _rot(right_half, -tilt_deg), cx - tw // 2 + sep_px, cy - th // 2, 1.0, premultiplied=True)
-
-
-# =====================================================================
-# 6. GROUNDED STANDING & HIP-PIVOT SEALED FRONTAL RUN RIG
-# =====================================================================
-def render_articulated_fullbody(
-    canvas_rgb: np.ndarray,
-    body_rgba: np.ndarray,
-    t: float,
-    cx: int,
-    cy_feet: int,
-    target_h: int,
-    mode: str = "standing_alive",
-    stride_hz: float = 2.6,
-    hip_frac: float = 0.56,
-    flip: bool = False,
-    draw_shadow: bool = True,
-) -> tuple[int, int, int, int]:
-    """
-    Renders a grounded premultiplied full-body character and returns its rendered screen rect (x0, y0, w, h).
-    - standing_alive: ZERO flag sway (grounded ribcage breathing only + directional shadow).
-    - frontal_run: hip-pivot sealed legs (strictly for symmetric front-facing poses; use 3s ai_loop clips for side walks).
-    """
-    sh, sw = body_rgba.shape[:2]
-    tw = max(16, int(round(target_h * (sw / max(1.0, float(sh))))))
-    spr = cv2.resize(body_rgba, (tw, max(16, target_h)), interpolation=cv2.INTER_AREA)
-    if flip:
-        spr = cv2.flip(spr, 1)
-    h, w = spr.shape[:2]
-
-    if draw_shadow:
-        composite_directional_shadow(canvas_rgb, spr, cx, cy_feet)
-
-    if mode == "standing_alive":
-        _, sx, sy = eval_grounded_breathing(t)
-        nw, nh = max(8, int(round(w * sx))), max(8, int(round(h * sy)))
-        breathed = cv2.resize(spr, (nw, nh), interpolation=cv2.INTER_LINEAR)
-        x0, y0 = cx - nw // 2, cy_feet - nh
-        _alpha_blend_rgba(canvas_rgb, breathed, x0, y0, 1.0, premultiplied=True)
-        return (x0, y0, nw, nh)
-
-    hip_y = int(h * _c01(hip_frac))
-    overlap = max(10, int(h * 0.09))
-    feather = max(6, int(h * 0.035))
-    mid_x = w // 2
-    yy = np.arange(h, dtype=np.float32)[:, None]
-    upper_w = np.clip((hip_y + overlap + feather - yy) / max(1.0, float(feather)), 0.0, 1.0)
-    lower_w = np.clip((yy - (hip_y - overlap)) / max(1.0, float(feather)), 0.0, 1.0)
-
-    # Scale all 4 premultiplied channels by the feather weight so RGB stays premultiplied
-    upper = np.clip(spr.astype(np.float32) * upper_w[:, :, None], 0, 255).astype(np.uint8)
-    left_leg = np.clip(spr.astype(np.float32) * lower_w[:, :, None], 0, 255).astype(np.uint8)
-    left_leg[:, mid_x + 4:] = 0
-    right_leg = np.clip(spr.astype(np.float32) * lower_w[:, :, None], 0, 255).astype(np.uint8)
-    right_leg[:, :max(0, mid_x - 4)] = 0
-
-    phase = 2.0 * math.pi * stride_hz * t
-    l_drive = math.sin(phase)
-    r_drive = -l_drive
-    bounce_y = int(round(-abs(math.sin(phase)) * h * 0.028))
-    hip_screen_y = cy_feet - h + hip_y + bounce_y
-
-    def _draw_leg(leg_im, drive):
-        sy_l = 1.0 - 0.18 * max(0.0, drive)
-        sx_l = 1.0 + 0.05 * drive
-        lh_new, lw_new = max(8, int(round(h * sy_l))), max(8, int(round(w * sx_l)))
-        resized = cv2.resize(leg_im, (lw_new, lh_new), interpolation=cv2.INTER_LINEAR)
-        resized[:, :, :3] = np.clip(resized[:, :, :3].astype(np.float32) * (1.0 + 0.07 * drive), 0, 255).astype(np.uint8)
-        _alpha_blend_rgba(canvas_rgb, resized, cx - lw_new // 2, hip_screen_y - int(round(hip_y * sy_l)), 1.0, premultiplied=True)
-
-    if l_drive < r_drive:
-        _draw_leg(left_leg, l_drive)
-        _draw_leg(right_leg, r_drive)
-    else:
-        _draw_leg(right_leg, r_drive)
-        _draw_leg(left_leg, l_drive)
-
-    x0, y0 = cx - w // 2, cy_feet - h + bounce_y
-    _alpha_blend_rgba(canvas_rgb, upper, x0, y0, 1.0, premultiplied=True)
-    return (x0, y0, w, h)
