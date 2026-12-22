@@ -7,6 +7,8 @@ Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, and greeting fluff.
   3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
+  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime at 155 WPM,
+     and recommended unique plate count so geo-designer never plans against a guessed runtime.
 
 CLI:
   python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
@@ -46,6 +48,35 @@ def _strip_balanced_brackets(line: str) -> str:
         elif depth == 0:
             out.append(ch)
     return "".join(out)
+
+
+def estimate_runtime_stats(script_text: str, wpm: float = 155.0) -> dict:
+    """Estimate spoken word count, runtime in seconds (at 155 WPM), and recommended unique plate count."""
+    words = 0
+    for raw in (script_text or "").splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        cleaned = _strip_balanced_brackets(s).strip()
+        if cleaned:
+            words += len(re.findall(r"\b[\w'-]+\b", cleaned))
+    est_s = round((words / max(1.0, float(wpm))) * 60.0, 1)
+    if est_s <= 65.0:
+        min_plates = max(10, int(round((est_s / 60.0) * 10)))
+        target_plates = max(12, int(round((est_s / 60.0) * 12)))
+    else:
+        # Reserve ~20s max for Playwright articles + ~25-40s for maps/connectors; budget 8-10 unique plates per remaining minute
+        non_plate_s = min(est_s * 0.22, 65.0)
+        plate_min = max(0.5, (est_s - non_plate_s) / 60.0)
+        min_plates = max(12, int(round(plate_min * 8.0)))
+        target_plates = max(min_plates + 4, int(round(plate_min * 10.0)))
+    return {
+        "spoken_words": words,
+        "wpm": float(wpm),
+        "estimated_runtime_s": est_s,
+        "suggested_plates_min": min_plates,
+        "suggested_plates_target": target_plates,
+    }
 
 
 def lint_script_text(script_text: str, sources_text: str | None = None) -> list[str]:
@@ -108,6 +139,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
+    ap.add_argument("--wpm", type=float, default=155.0, help="Estimated narration speed in WPM (default 155)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -130,7 +162,14 @@ def main() -> int:
         for e in errs:
             print(" -", e)
         return 1
-    print("SCRIPT LINT PASSED: 0 error(s).")
+    stats = estimate_runtime_stats(script_txt, wpm=args.wpm)
+    mins = int(stats["estimated_runtime_s"] // 60)
+    secs = int(round(stats["estimated_runtime_s"] % 60))
+    print(
+        f"SCRIPT LINT PASSED: 0 error(s) | {stats['spoken_words']} words "
+        f"(~{mins}m {secs:02d}s @ {int(stats['wpm'])} WPM) | "
+        f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."
+    )
     return 0
 
 
