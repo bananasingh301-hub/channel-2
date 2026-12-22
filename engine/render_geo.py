@@ -10,6 +10,7 @@ Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craf
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds / <= 6.0s map & article holds
   - Hard <= 20.0s total combined Playwright article cap across the entire video
+  - Mandatory 3s 360p 1-take Omni 1.2 Flash ai_loop clips (>= 1 in Shorts <= 65s, >= 2 in long-form > 65s)
   - Hard anti-repetition plate caps (incl. split panels) + max 1 blank-grid cutout per episode
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -213,6 +214,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     narrator_scenes = 0
     blank_grid_cutouts = 0
     total_article_s = 0.0
+    ai_loop_count = 0
 
     for s in scenes:
         sid = s.get("id", "?")
@@ -319,6 +321,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 errs.append(f"[{sid}] Map scene ({dur:.2f}s > 6.0s max hold) — split into a tighter zoom beat or cut.")
             _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "ai_loop":
+            ai_loop_count += 1
             cpath = str(s.get("clip_path") or "").strip()
             if not cpath:
                 errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the 3s 360p loop MP4.")
@@ -360,6 +363,14 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             f"Article screen-time cap exceeded: total type='article' duration is {total_article_s:.2f}s "
             f"(> {MAX_TOTAL_ARTICLE_S:.1f}s max across the entire video). Trim or replace excess article scenes."
         )
+
+    if runtime_s >= 30.0 and not meta.get("allow_no_ai_loop"):
+        min_ai_loops = 1 if runtime_s <= 65.0 else 2
+        if ai_loop_count < min_ai_loops:
+            errs.append(
+                f"Mandatory ai_loop floor not met: found {ai_loop_count} 'ai_loop' scene(s) "
+                f"(need >= {min_ai_loops} mandatory 3s 360p 1-take Omni 1.2 Flash clip(s) for a {runtime_s:.0f}s episode)."
+            )
 
     if len(scenes) >= 4 and blank_grid_cutouts > 1:
         errs.append(

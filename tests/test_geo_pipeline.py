@@ -331,6 +331,32 @@ class TestChannel2Pipeline(unittest.TestCase):
             }
             self.assertEqual(render_geo.validate_blueprint(art_ok_bp), [])
 
+            # Mandatory ai_loop floor (>= 1 for Shorts <= 65s, >= 2 for long-form > 65s)
+            short_no_loop = {
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 45.0},
+                "scenes": [
+                    {"id": "m1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png"},
+                ],
+            }
+            self.assertTrue(any("mandatory ai_loop floor" in e.lower() for e in render_geo.validate_blueprint(short_no_loop)))
+
+            long_one_loop = {
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 120.0},
+                "scenes": [
+                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink", "clip_path": "loop1.mp4"},
+                ],
+            }
+            self.assertTrue(any("mandatory ai_loop floor" in e.lower() for e in render_geo.validate_blueprint(long_one_loop)))
+
+            long_two_loops = {
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 120.0},
+                "scenes": [
+                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink", "clip_path": "loop1.mp4"},
+                    {"id": "l2", "start": 3.0, "end": 6.0, "type": "ai_loop", "style": "ink", "clip_path": "loop2.mp4"},
+                ],
+            }
+            self.assertEqual(render_geo.validate_blueprint(long_two_loops), [])
+
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
                 "scenes": [
