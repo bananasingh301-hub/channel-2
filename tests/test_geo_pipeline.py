@@ -737,11 +737,14 @@ class TestChannel2Pipeline(unittest.TestCase):
             procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "auto"}, []),
             rng_img,
         ))
-        for off_val in ("none", "NONE", " off ", "off", "", None, False, True, 0, "0", -2.5, "-4.0", float("nan")):
+        for off_val in ("none", "NONE", " off ", "off", "false", "no", "disabled", "", None, False, True, 0, "0", -2.5, "-4.0", float("nan")):
             res = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": off_val}, [{"leader": "envoy"}])
             self.assertTrue(np.array_equal(res, rng_img), f"plate_blur={off_val!r} should leave plate sharp")
         num_str_blur = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "2.5"}, [])
         self.assertTrue(np.array_equal(num_str_blur, cv2.GaussianBlur(rng_img, (0, 0), sigmaX=2.5, sigmaY=2.5)))
+        # Invalid non-numeric garbage string raises ValueError loudly
+        with self.assertRaises(ValueError):
+            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "bogus"}, [])
 
         # Verify omitted plate_blur triggers auto-DoF inside render_geo._render_scene_rgb
         with tempfile.TemporaryDirectory() as tmp:
@@ -768,15 +771,42 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertGreater(int(rgb_auto[50, 319, 0]), 20)
             self.assertLess(int(rgb_auto[50, 320, 0]), 220)
 
+            # Verify split panels also apply auto-DoF per panel (left has actor -> blurred, right actors=[] -> sharp)
+            rgb_split_dof = render_geo._render_scene_rgb(
+                {
+                    "id": "s_split_dof", "start": 0.0, "end": 2.0, "type": "split", "style": "dslr",
+                    "left": {"plate": str(plate_p), "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.2, "y": 0.9, "height_frac": 0.1}]},
+                    "right": {"plate": str(plate_p), "actors": []},
+                },
+                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
+            )
+            # In a 640-wide split, each 320px panel crops plate center (edge sits at panel x=160 -> canvas x=160 left, x=480 right)
+            self.assertGreater(int(rgb_split_dof[50, 159, 0]), 20)
+            self.assertLess(int(rgb_split_dof[50, 160, 0]), 220)
+            self.assertEqual(int(rgb_split_dof[50, 479, 0]), 0)
+            self.assertEqual(int(rgb_split_dof[50, 480, 0]), 240)
+            # Per-panel plate_blur: 0 overrides auto-DoF on left panel
+            rgb_split_override = render_geo._render_scene_rgb(
+                {
+                    "id": "s_split_ovr", "start": 0.0, "end": 2.0, "type": "split", "style": "dslr",
+                    "left": {"plate": str(plate_p), "plate_blur": 0, "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.2, "y": 0.9, "height_frac": 0.1}]},
+                    "right": {"plate": str(plate_p), "actors": []},
+                },
+                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
+            )
+            self.assertEqual(int(rgb_split_override[50, 159, 0]), 0)
+            self.assertEqual(int(rgb_split_override[50, 160, 0]), 240)
+
             # 5) motion_cards rendering inside render_geo._render_scene_rgb at 1080x1920 & 1920x1080 ("kind" & "type")
+            # Uses REAL motion_cards.py schemas (not fallback defaults)
             card_specs = [
-                ("doc_card", {"title": "CONTRACT", "lines": ["S-400 DELIVERY", "PAUSED"], "at": 0.0, "dur": 2.0}),
-                ("price_tag", {"price": "$5.4B", "new_price": "$0", "label": "DEAL", "at": 0.0, "dur": 2.0}),
-                ("flip_counter", {"from": 100, "to": 540, "prefix": "$", "suffix": "M", "label": "LOSS", "at": 0.0, "dur": 1.5}),
-                ("calendar_flip", {"top": "2025", "day": "14", "month": "MAY", "at": 0.0, "dur": 2.0}),
-                ("calendar_grid", {"month": "MAY 2025", "highlights": [5, 12], "strikes": [19], "at": 0.0, "dur": 2.0}),
-                ("phone_ui", {"header": "ALERT", "balance": {"label": "COST", "from_val": 0, "to_val": 41, "prefix": "$", "suffix": "B"}, "messages": ["Frozen"], "at": 0.0, "dur": 2.0}),
-                ("vs_split", {"left": {"label": "PLAN A", "value": "100"}, "right": {"label": "PLAN B", "value": "0"}, "at": 0.0, "dur": 2.0}),
+                ("doc_card", {"title": "CONTRACT", "lines": ["S-400 DELIVERY", "PAUSED"], "annotations": [{"type": "underline", "line_idx": 0, "at": 0.1}, {"type": "strikethrough", "line_idx": 1, "replace_with": "CANCELLED", "at": 0.1}], "at": 0.0, "dur": 2.0}),
+                ("price_tag", {"text": "$5.4B", "strike_at": 0.1, "new_text": "$0", "replace_at": 0.2, "at": 0.0, "dur": 2.0}),
+                ("flip_counter", {"from_val": 100, "to_val": 540, "prefix": "$", "suffix": "M", "label": "LOSS", "at": 0.0, "dur": 1.5}),
+                ("calendar_flip", {"mode": "row", "label": "MAY", "values": ["1", "2", "3"], "step_dt": 0.1, "at": 0.0, "dur": 2.0}),
+                ("calendar_grid", {"month": "SEPTEMBER 2026", "highlight_days": [5, 12], "cross_out_days": [19], "at": 0.0, "dur": 2.0}),
+                ("phone_ui", {"app_title": "CENTRAL BANK ALERT SYSTEM", "balance": {"label": "RESERVES", "from_val": 600, "to_val": 420, "prefix": "$", "suffix": "B", "badge_text": "-30%", "badge_at": 0.2, "dur": 0.4}, "messages": [{"text": "SWIFT access suspended immediately", "at": 0.1}], "at": 0.0, "dur": 2.0}),
+                ("vs_split", {"left_title": "UNITED STATES", "right_title": "RUSSIAN FEDERATION", "at": 0.0, "dur": 2.0}),
                 ("ink_markup", {"shape": "circle", "at": 0.0, "dur": 2.0}),
             ]
             for (W, H) in ((1080, 1920), (1920, 1080)):
@@ -801,13 +831,47 @@ class TestChannel2Pipeline(unittest.TestCase):
                         self.assertGreater(int(xs.min()), 0, f"{W}x{H} {keyname}={cname} clipped left")
                         self.assertLess(int(xs.max()), W - 1, f"{W}x{H} {keyname}={cname} clipped right")
 
-            # Direct motion_cards.draw_motion_card works with "type" alias too
+            # Regression: vs_split long titles must NOT overflow outside the card box at 1080x1920
+            bg_1080 = render_geo._render_scene_rgb({"id": "bg", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr"}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
+            vs_notitle = render_geo._render_scene_rgb({"id": "v0", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [{"kind": "vs_split", "at": 0.0, "dur": 2.0}]}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
+            vs_longtitle = render_geo._render_scene_rgb({"id": "v1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [{"kind": "vs_split", "left_title": "UNITED STATES", "right_title": "RUSSIAN FEDERATION", "at": 0.0, "dur": 2.0}]}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
+            _, xs_nt = np.where(np.any(vs_notitle != bg_1080, axis=2))
+            _, xs_lt = np.where(np.any(vs_longtitle != bg_1080, axis=2))
+            self.assertGreaterEqual(int(xs_lt.min()), int(xs_nt.min()), "vs_split left title overflowed card box")
+            self.assertLessEqual(int(xs_lt.max()), int(xs_nt.max()), "vs_split right title overflowed card box")
+
+            # Opt-in effect_3d=True smoke check inside render_geo._render_scene_rgb
+            for cname, cbody in (card_specs[0], card_specs[1], card_specs[6]):
+                c3d = dict(cbody, kind=cname, effect_3d=True)
+                fr3d = render_geo._render_scene_rgb(
+                    {"id": "mc3d", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [c3d]},
+                    0.6, 1080, 1920, 30, font_path, {}, {}, {}, None,
+                )
+                ys3, xs3 = np.where(np.any(fr3d != bg_1080, axis=2))
+                self.assertGreater(int(len(ys3)), 500)
+                self.assertLess(int(ys3.max()), int(1920 * 0.76))
+                self.assertGreater(int(xs3.min()), 0)
+                self.assertLess(int(xs3.max()), 1079)
+
+            # Direct motion_cards.draw_motion_card + derive_card_events work with "type" alias too
             direct_canvas = np.full((360, 640, 3), 25, dtype=np.uint8)
             render_geo.motion_cards.draw_motion_card(
-                direct_canvas, {"type": "price_tag", "price": "$5B", "at": 0.0, "dur": 2.0},
+                direct_canvas, {"type": "price_tag", "text": "$5B", "at": 0.0, "dur": 2.0},
                 0.5, font_path, {}, {}, {}, (1.0, 0.5, 0.5), 640, 360,
             )
             self.assertGreater(int(np.any(direct_canvas != 25, axis=2).sum()), 200)
+            ev_alias = render_geo.motion_cards.derive_card_events({
+                "meta": {"fps": 30},
+                "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "dur": 2.0, "cards": [{"type": "price_tag", "at": 0.2}]}],
+            })
+            self.assertTrue(any(e.get("note") == "price_tag" for e in ev_alias), ev_alias)
+
+            # Validator rejects unknown card kind/type typos instead of silently drawing nothing
+            errs_bad_card = render_geo.validate_blueprint({
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 2.0},
+                "scenes": [{"id": "c0", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_crad"}]}],
+            })
+            self.assertTrue(any("invalid kind/type" in e.lower() for e in errs_bad_card), errs_bad_card)
 
             # Explicit error if scene defines cards while motion_cards is unavailable
             with mock.patch.object(render_geo, "motion_cards", None):

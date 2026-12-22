@@ -286,14 +286,16 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
 
     accent = hex2rgb(card.get("accent") or "#1565C0") + (255,)
     app_title = str(card.get("app_title") or card.get("title") or "NOTIFICATION").strip()
-    hdr_px = max(15, int(pw * 0.075))
-    f_hdr = get_font(card.get("font") or font_path, hdr_px)
+    hdr_max_px = max(15, int(pw * 0.075))
+    hdr_max_w = max(40, (sbox[2] - sbox[0]) - 28)
+    f_hdr, hdr_px = _fit_font(card.get("font") or font_path, app_title, hdr_max_w, hdr_max_px, min_px=11)
     hdr_y = margin + pad + 26
-    d.rounded_rectangle([sbox[0] + 8, hdr_y, sbox[2] - 8, hdr_y + int(hdr_px * 1.9)], radius=10, fill=accent)
+    hdr_box_h = int(hdr_max_px * 1.9)
+    d.rounded_rectangle([sbox[0] + 8, hdr_y, sbox[2] - 8, hdr_y + hdr_box_h], radius=10, fill=accent)
     tw_h = f_hdr.getlength(app_title)
-    d.text((margin + (pw - tw_h) / 2.0, hdr_y + int(hdr_px * 0.42)), app_title, font=f_hdr, fill=WHITE_RGBA)
+    d.text((margin + (pw - tw_h) / 2.0, hdr_y + max(2, int((hdr_box_h - hdr_px) * 0.42))), app_title, font=f_hdr, fill=WHITE_RGBA)
 
-    cur_y = hdr_y + int(hdr_px * 2.25)
+    cur_y = hdr_y + int(hdr_max_px * 2.25)
 
     # Optional rolling balance odometer with vertical motion blur + popping green pill (clean banking UI)
     bal = card.get("balance")
@@ -369,8 +371,10 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
         r_tau = tau - m_at
         r_slide = int(14 * (1.0 - ease_out_cubic(c01(r_tau / 0.12))))
         bh = int(msg_px * 2.15)
+        msg_max_w = max(40, (sbox[2] - sbox[0]) - 44)
+        f_mrow, mrow_px = _fit_font(card.get("font") or font_path, m_txt, msg_max_w, msg_px, min_px=11)
         d.rounded_rectangle([sbox[0] + 12, cur_y + r_slide, sbox[2] - 12, cur_y + bh + r_slide], radius=12, fill=m_col, outline=(210, 214, 220, 255), width=2)
-        d.text((sbox[0] + 22, cur_y + r_slide + int(msg_px * 0.48)), m_txt[:28], font=f_msg, fill=t_col)
+        d.text((sbox[0] + 22, cur_y + r_slide + max(4, int((bh - mrow_px) * 0.44))), m_txt, font=f_mrow, fill=t_col)
         cur_y += bh + 10
 
     pm = premult(np.array(im))
@@ -411,9 +415,9 @@ def _draw_calendar_grid(canvas, card, local_t, font_path, W, H):
     accent = hex2rgb(card.get("accent") or RED_HEX) + (255,)
     d.rounded_rectangle([margin, margin, margin + cw, margin + hdr_h], radius=rad, fill=accent, outline=INK_RGBA, width=4)
     month = str(card.get("month") or card.get("title") or "CALENDAR").upper()
-    f_m = get_font(card.get("font") or font_path, max(16, int(hdr_h * 0.52)))
+    f_m, m_px = _fit_font(card.get("font") or font_path, month, max(60, cw * 0.88), max(16, int(hdr_h * 0.52)), min_px=11)
     mw = f_m.getlength(month)
-    d.text((margin + (cw - mw) / 2.0, margin + int(hdr_h * 0.22)), month, font=f_m, fill=WHITE_RGBA)
+    d.text((margin + (cw - mw) / 2.0, margin + max(4, int((hdr_h - m_px) * 0.42))), month, font=f_m, fill=WHITE_RGBA)
 
     days = min(31, max(7, int(card.get("days", 28))))
     cols = 7
@@ -477,16 +481,20 @@ def _draw_vs_split(canvas, card, local_t, font_path, sprites, W, H):
     d.rounded_rectangle([margin, margin, mid_x, margin + ch], radius=12, fill=l_col, outline=INK_RGBA, width=4)
     d.rounded_rectangle([mid_x, margin, margin + cw, margin + ch], radius=12, fill=r_col, outline=INK_RGBA, width=4)
 
-    f_t = get_font(card.get("font") or font_path, max(16, int(ch * 0.18)))
+    # Center VS badge computed before titles so titles fit cleanly inside each panel
+    vr = max(22, int(ch * 0.19))
     lt = str(card.get("left_title") or "").upper()
     rt = str(card.get("right_title") or "").upper()
+    title_max_w = max(40, cw * 0.44)
+    title_max_px = max(16, int(ch * 0.18))
     if lt:
-        d.text((margin + (cw // 2 - f_t.getlength(lt)) / 2.0, margin + ch - int(ch * 0.28)), lt, font=f_t, fill=WHITE_RGBA)
+        f_lt, _ = _fit_font(card.get("font") or font_path, lt, title_max_w, title_max_px, min_px=11)
+        d.text((margin + (cw // 2 - f_lt.getlength(lt)) / 2.0, margin + ch - int(ch * 0.28)), lt, font=f_lt, fill=WHITE_RGBA)
     if rt:
-        d.text((mid_x + (cw // 2 - f_t.getlength(rt)) / 2.0, margin + ch - int(ch * 0.28)), rt, font=f_t, fill=WHITE_RGBA)
+        f_rt, _ = _fit_font(card.get("font") or font_path, rt, title_max_w, title_max_px, min_px=11)
+        d.text((mid_x + (cw // 2 - f_rt.getlength(rt)) / 2.0, margin + ch - int(ch * 0.28)), rt, font=f_rt, fill=WHITE_RGBA)
 
     # Center VS badge
-    vr = max(22, int(ch * 0.19))
     d.ellipse([mid_x - vr, margin + ch // 2 - vr, mid_x + vr, margin + ch // 2 + vr], fill=WHITE_RGBA, outline=INK_RGBA, width=4)
     f_vs = get_font(card.get("font") or font_path, max(15, int(vr * 0.85)))
     vsw = f_vs.getlength("VS")

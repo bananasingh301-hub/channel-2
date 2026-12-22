@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """
-render_geo.py - Colored 2D Ink Explainer Motion Renderer for Channel 2 (Geopolitics).
+render_geo.py - Pure Photorealistic DSLR Motion Renderer for Channel 2 (Geopolitics).
 
-Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craft:
-  - Unified Colored 2D Ink style ("ink" default, plus "style1"/"style3" accent compatibility)
-  - Permanent recurring Narrator (cast/narrator/, compulsory <= 20% cap) + per-video dynamic cast
+Combines Pure Photorealistic DSLR Documentary craft with kinetic camera/transition/FX motion:
+  - Pure Photorealistic DSLR style ("dslr" default; legacy "ink"/"style1"/"style3" backward-compatible)
+  - Auto shallow-DoF blur (plate_blur: "auto" -> 0px sharp when actors: [], sigma=4.8px with foreground subject)
+  - Permanent recurring Narrator (cast/narrator/, legacy ink only, <= 20% cap) + per-video dynamic cast
   - Strict body-locked, naturally spaced acting life: Whisper-synced / speaking_windows lip-sync
     with breathing gaps (lip_open_s=0.22, lip_gap_s=0.28) and pose-change settle gap
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds / <= 6.0s map & article holds
   - Hard <= 20.0s total combined Playwright article cap across the entire video
-  - Mandatory 3s 360p 1-take Omni 1.2 Flash ai_loop clips (>= 1 in Shorts <= 65s, >= 2 in long-form > 65s)
+  - Mandatory 3s 360p 1-take Omni 1.2 Flash ai_loop clips (>= 2 in Shorts <= 65s, >= max(2, runtime_s // 60) in long-form > 65s)
   - Hard anti-repetition plate caps (incl. split panels) + max 1 blank-grid cutout per episode
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -239,11 +240,22 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         style = s.get("style", "dslr")
         if style not in VALID_STYLES:
             errs.append(f"[{sid}] Invalid style '{style}' (must be dslr, ink, style1, or style3).")
-        if s.get("cards") and motion_cards is None:
-            errs.append(
-                f"[{sid}] Scene defines 'cards' but engine/motion_cards.py failed to import"
-                + (f": {_MOTION_CARDS_IMPORT_ERR}" if _MOTION_CARDS_IMPORT_ERR else ".")
-            )
+        if s.get("cards"):
+            if motion_cards is None:
+                errs.append(
+                    f"[{sid}] Scene defines 'cards' but engine/motion_cards.py failed to import"
+                    + (f": {_MOTION_CARDS_IMPORT_ERR}" if _MOTION_CARDS_IMPORT_ERR else ".")
+                )
+            else:
+                valid_kinds = getattr(motion_cards, "CARD_KINDS", ())
+                for ci, c_item in enumerate(s["cards"]):
+                    if isinstance(c_item, dict):
+                        ckind = c_item.get("kind") or c_item.get("type")
+                        if valid_kinds and ckind not in valid_kinds:
+                            errs.append(
+                                f"[{sid}] cards[{ci}] invalid kind/type '{ckind}' "
+                                f"(valid: {sorted(valid_kinds)})."
+                            )
 
         tr_out = s.get("transition_out")
         if isinstance(tr_out, dict):
@@ -420,7 +432,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     if len(scenes) >= 4 and blank_grid_cutouts > 1:
         errs.append(
             f"Blank-grid cap exceeded: {blank_grid_cutouts} cutout scenes have no 'plate' (max 1 per episode). "
-            "Generate literal story-matched Colored 2D Ink plates via Google Flow."
+            "Generate literal story-matched DSLR plates (or legacy ink plates) via Google Flow."
         )
 
     if len(scenes) >= 5:
@@ -1063,6 +1075,11 @@ def _render_scene_rgb(
         for side_idx, key in enumerate(("left", "right")):
             panel = scene.get(key) or {}
             pimg = _make_bg(half, H, style, panel.get("headline", ""), plate_path=panel.get("plate"), plate_cache=plate_cache)
+            if panel.get("plate"):
+                arr_sp = np.asarray(pimg, dtype=np.uint8)
+                blur_src = panel if "plate_blur" in panel else scene
+                arr_sp = procedural_fx.apply_subject_dof_blur(arr_sp, blur_src, panel.get("actors") or [])
+                pimg = Image.fromarray(arr_sp)
             for actor in panel.get("actors") or []:
                 _paste_actor(pimg, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, subs=subs)
             img.paste(pimg, (side_idx * half, 0))
@@ -1235,7 +1252,7 @@ def render_video(bp: dict, out_path: Path) -> Path:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Colored 2D Ink Explainer Motion Renderer")
+    ap = argparse.ArgumentParser(description="Channel 2 Pure Photorealistic DSLR Motion Renderer")
     ap.add_argument("blueprint", help="Path to geo_blueprint.json")
     ap.add_argument("--out", default="silent.mp4")
     ap.add_argument("--validate-only", action="store_true")

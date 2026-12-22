@@ -87,7 +87,7 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
                 for a in (active_actors or [])
             )
             sigma = 4.8 if has_character else 0.0
-        elif norm in ("none", "off", ""):
+        elif norm in ("none", "off", "false", "no", "disabled", ""):
             sigma = 0.0
         else:
             sigma = max(0.0, float(norm))
