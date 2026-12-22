@@ -19,7 +19,6 @@ Fast, credible, conversational English geopolitics explainer system featuring a 
 - `.agents/` — Channel 2 skills and QA plugin (`geo-qa/plugin.json` with `fact-script-director`, `asset-qc-director`, `visual-qa-director`).
 
 ## One-Time Local Setup
-1. Copy `.env.example` to `.env` and set your real `YOUTUBE_API_KEY_shivansh=...`.
 2. Install dependencies: `pip install -r requirements.txt` and `playwright install chromium`.
 3. Optional one-time Google Flow session login for batch downloads: `python tools/flow_scraper.py --login`.
 

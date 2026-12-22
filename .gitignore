@@ -43,9 +43,6 @@ desktop.ini
 *.bak
 
 # Environment & secrets
-.env
-.env.*
-!.env.example
 *.key
 *.pem
 credentials.json

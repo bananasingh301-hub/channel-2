@@ -8,7 +8,7 @@ Defer all thresholds and policies exclusively to `GEMINI.md`, `voice_style.md`, 
 
 ## Phase 1: Radar, Verification & Pre-Production Gates
 1. **Radar & `TOPIC_GATE` (HARD STOP):**
-   - Follow `.agents/skills/geo-topic-radar/SKILL.md`: check `covered_topics.md`, run `competitor_radar.py` (YouTube Data API v3 via `YOUTUBE_API_KEY_shivansh` in `.env`; 70% proven `>= 1.6×` outliers / 2+ channel clusters) and `news_radar.py` (30% Tier-1 global shocks).
+   - Follow `.agents/skills/geo-topic-radar/SKILL.md`: check `covered_topics.md`, poll `channels_radar.json` via the built-in YouTube search & video-details system (no API key/.env/yt-dlp) and score via `competitor_radar.py --input` (70% proven `>= 1.6×` outliers / 2+ channel clusters) and `news_radar.py` (30% Tier-1 global shocks).
    - **NEVER** skip the radar or invent evergreen memory topics if the radar fails — report the exact scan telemetry (`backend`, `total_scanned`, `outlier_count`, live publish dates) at `TOPIC_GATE`.
    - Never copy/paraphrase transcripts; use `--brief-transcript` strictly to extract topic, angle, and cited reports.
    - Run the **5-Lens Multi-Source Angle Collision** across 3–5+ independent reports so zero generic summary pitches reach the user.

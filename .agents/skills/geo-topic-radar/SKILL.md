@@ -1,22 +1,21 @@
 ---
 name: geo-topic-radar
-description: Hybrid 70/30 geopolitics topic discovery using competitor_radar.py (YouTube Data API v3 via YOUTUBE_API_KEY_shivansh in .env; velocity outlier tracking >= 1.6x), news_radar.py (Tier-1 breaking shocks + 2-source verification), 4-Point TOPIC_GATE Scorecard, and 5-Lens Multi-Source Angle Collision. Hard-bans silent fallback to evergreen memory topics.
+description: Hybrid 70/30 geopolitics topic discovery using the built-in YouTube search & video-details system + competitor_radar.py (velocity outlier tracking >= 1.6x; NO YouTube API key / .env / yt-dlp), news_radar.py (Tier-1 breaking shocks + 2-source verification), 4-Point TOPIC_GATE Scorecard, and 5-Lens Multi-Source Angle Collision. Hard-bans silent fallback to evergreen memory topics.
 ---
 # Geo Topic Radar (Channel 2)
 
 Defer rules to `GEMINI.md` and `voice_style.md`.
 
-## Step 1 — Run the Hybrid 70/30 Radar (YouTube Data API v3 Primary)
+## Step 1 — Run the Hybrid 70/30 Radar (Built-in YouTube Primary)
 1. Check `covered_topics.md` first to skip already-covered stories.
-2. Run **Competitor Velocity Outlier Radar (70%)** — uses **YouTube Data API v3** (`YOUTUBE_API_KEY_shivansh` in local `.env`) automatically instead of slow `yt-dlp` scraping:
-   `python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --out <out_dir>/radar_today.json`
+2. Run **Competitor Velocity Outlier Radar (70%)** — **RULE:** ALWAYS poll the channels in `channels_radar.json` using the **built-in YouTube search & video-details tools** (NO YouTube Data API key, NO `.env`, NO `yt-dlp`), save the collected video metadata to `<out_dir>/yt_raw.json`, and score it with:
+   `python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --input <out_dir>/yt_raw.json --out <out_dir>/radar_today.json`
    - Focus ONLY on **proven outliers (`velocity_ratio >= 1.6×`)** or stories spiking across **2+ channels**. Never blindly copy normal `1.0×` daily uploads.
-   - **HARD STOP ON RADAR FAILURE:** If `competitor_radar.py` exits non-zero or `total_scanned == 0`, STOP and tell the user (`YOUTUBE_API_KEY_shivansh` missing/invalid in `.env` or network issue). **NEVER** silently fall back to famous evergreen topics from memory (like NavIC/Kargil or Malacca) unless the user explicitly asks for an evergreen topic.
+   - **HARD STOP ON RADAR FAILURE:** If built-in YouTube search returns 0 videos or `competitor_radar.py` exits non-zero (`total_scanned == 0`), STOP and tell the user. **NEVER** silently fall back to famous evergreen topics from memory unless the user explicitly asks for an evergreen topic.
 3. Run **Tier-1 Breaking News Radar (30%)**:
    `python tools/news_radar.py --out <out_dir>/news_today.json`
    - Reserve for undeniable global shocks (war outbreak, strikes, major tariffs/sanctions, coups, major India trade/defense deals, disasters with geopolitical fallout).
-4. Optional signal brief (topic, entities, hook question & cited reports ONLY — **NEVER** copy or paraphrase competitor scripts):
-   `python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --brief-transcript "<URL>" --out <out_dir>/signal_notes.txt`
+4. Optional signal brief (topic, entities, hook question & cited reports ONLY — **NEVER** copy or paraphrase competitor scripts): inspect chapters/transcripts directly via the built-in YouTube transcript tool.
 
 ## Step 2 — 5-Lens Multi-Source Angle Collision (NO Generic Summaries!)
 Never pitch a bare headline summary from one article. Read **3–5+ independent reports** across different regions/viewpoints plus targeted history search, then test each candidate through these **5 lenses** to surface **genuinely sharp angles** (pick the 1–2 strongest lenses that naturally fit — do not force weak ones):

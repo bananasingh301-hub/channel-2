@@ -101,29 +101,28 @@ class TestChannel2Pipeline(unittest.TestCase):
         }
         self.assertEqual(mix_audio.validate_gear4_sfx(plan_ok, manifest_path=str(ROOT / "audio_library" / "manifest.json")), [])
 
-    def test_competitor_radar_youtube_api_dotenv_and_velocity(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            envf = Path(tmp) / ".env"
-            envf.write_text('YOUTUBE_API_KEY_shivansh="TEST_KEY_123"\n', encoding="utf-8")
-            key, src = competitor_radar.load_youtube_api_key(cli_key=None, env_paths=[envf])
-            self.assertEqual(key, "TEST_KEY_123")
-            self.assertIn("YOUTUBE_API_KEY_shivansh", src)
-
-        self.assertEqual(competitor_radar._parse_iso8601_duration("PT12M34S"), 754)
-        self.assertEqual(competitor_radar._parse_iso8601_duration("PT1H2M5S"), 3725)
-
+    def test_competitor_radar_builtin_youtube_velocity(self):
         now = dt.datetime(2026, 12, 20, 4, 0, tzinfo=dt.timezone.utc)
-        cfg = {"name": "TestCh", "handle": "@test", "language": "hi-en", "weight": 1.2}
-        entries = [
-            {"id": "v1", "title": "India USA $50B Trade Deal Signed", "view_count": 500000, "duration": 720, "published_at": (now - dt.timedelta(hours=5)).isoformat()},
-            {"id": "v2", "title": "Minor Bilateral Meeting Summary", "view_count": 50000, "duration": 600, "published_at": (now - dt.timedelta(hours=10)).isoformat()},
-            {"id": "v3", "title": "Weekly Economic Review Episode", "view_count": 60000, "duration": 650, "published_at": (now - dt.timedelta(hours=12)).isoformat()},
-        ]
-        scored = competitor_radar.score_channel_entries(cfg, entries, now, covered=[], max_age_hours=48, outlier_mult=1.6)
-        v1 = next(x for x in scored if x["video_id"] == "v1")
+        cfg = {
+            "max_age_hours": 48,
+            "outlier_vph_multiplier": 1.6,
+            "channels": [{"name": "TestCh", "handle": "@test", "language": "hi-en", "weight": 1.2}],
+        }
+        raw = {
+            "channels": {
+                "@test": [
+                    {"videoId": "v1", "title": "India USA $50B Trade Deal Signed", "viewCount": "500000", "durationMs": "720000", "publishTime": (now - dt.timedelta(hours=5)).isoformat()},
+                    {"videoId": "v2", "title": "Minor Bilateral Meeting Summary", "viewCount": "50000", "durationMs": "600000", "publishTime": (now - dt.timedelta(hours=10)).isoformat()},
+                    {"videoId": "v3", "title": "Weekly Economic Review Episode", "viewCount": "60000", "durationMs": "650000", "publishTime": (now - dt.timedelta(hours=12)).isoformat()},
+                ]
+            }
+        }
+        report = competitor_radar.score_builtin_youtube_payload(raw, cfg, covered=[], now=now)
+        self.assertEqual(report["backend"], "builtin_youtube")
+        self.assertEqual(report["total_scanned"], 3)
+        v1 = next(x for x in report["all_videos"] if x["video_id"] == "v1")
         self.assertTrue(v1["is_outlier"])
         self.assertGreater(v1["velocity_ratio"], 10.0)
-
     def test_news_radar_parse_and_2source_verify(self):
         xml_a = b"""<rss><channel><item><title>India US Announce Major Tariff Trade Deal</title><link>https://a.example/1</link><description>Major tariff shift</description></item></channel></rss>"""
         xml_b = b"""<rss><channel><item><title>US and India Reach Major Tariff Trade Deal</title><link>https://b.example/2</link><description>Official announcement</description></item></channel></rss>"""

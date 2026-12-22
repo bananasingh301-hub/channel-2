@@ -1,45 +1,36 @@
 #!/usr/bin/env python3
 """
-competitor_radar.py - Competitor Velocity Outlier Radar for Channel 2 (Geopolitics).
+competitor_radar.py - Competitor Velocity Outlier Radar Scorer for Channel 2 (Geopolitics).
 
-Uses YouTube Data API v3 (primary, fast ~2s, ~18 quota units for 6 channels) via
-YOUTUBE_API_KEY_shivansh / YOUTUBE_API_KEY in environment or local .env file, with
-optional yt-dlp fallback ONLY when --backend ytdlp is forced or no API key is set.
+RULE: Uses live video metadata collected via the built-in YouTube search & video-details
+system (NO YouTube Data API key, NO .env file, NO yt-dlp scraping).
 
-Polls top geopolitics YouTube channels from channels_radar.json, measures real views/hour
-velocity against each channel's recent median, deduplicates against covered_topics.md,
-and ranks proven high-demand topics. Exits non-zero if 0 videos are scanned so silent
-failures never trigger evergreen hallucinated topics.
+Scores recent videos from channels_radar.json, measures real views/hour velocity against
+each channel's recent median, deduplicates against covered_topics.md, clusters cross-channel
+spikes, and ranks proven high-demand topics. Exits non-zero if 0 videos are scanned so
+silent failures never trigger evergreen hallucinated topics.
 
 Usage rule (ethical & monetization safety):
-  Use outlier videos and optional transcripts ONLY as topic/angle/source-brief signals.
+  Use outlier videos ONLY as topic/angle/source-brief signals.
   NEVER paraphrase or clone another creator's script. Always verify independently from
   2+ primary/credible sources and write an original English analysis from scratch.
 
 CLI:
-  python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --out projects/radar_today.json
-  python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --channels @adda247-skills --limit 8 --max-age-h 48
-  python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --brief-transcript <VIDEO_URL> --out projects/<slug>/signal_notes.txt
+  python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --input projects/yt_raw.json --out projects/radar_today.json
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
 import json
-import os
 import re
 import statistics
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
-
-import requests
 
 ROOT = Path(__file__).resolve().parents[4]
 DEFAULT_CONFIG = ROOT / "channels_radar.json"
 DEFAULT_COVERED = ROOT / "covered_topics.md"
-YT_API_BASE = "https://www.googleapis.com/youtube/v3"
 
 STOPWORDS = {
     "the", "and", "for", "with", "that", "this", "from", "about", "into", "over",
@@ -48,47 +39,6 @@ STOPWORDS = {
     "will", "can", "his", "her", "their", "our", "prashant", "dhawan", "explained",
     "study", "iq", "ias", "adda247", "world", "affairs", "latest", "news", "video",
 }
-
-ENV_KEY_NAMES = ("YOUTUBE_API_KEY_shivansh", "YOUTUBE_API_KEY")
-
-
-def load_youtube_api_key(cli_key: str | None = None, env_paths: list[Path] | None = None) -> tuple[str | None, str]:
-    """Resolve YouTube Data API v3 key from CLI arg, env vars, or local .env files."""
-    if cli_key and cli_key.strip():
-        return cli_key.strip(), "cli"
-    for name in ENV_KEY_NAMES:
-        val = os.environ.get(name, "").strip()
-        if val and not val.startswith("YOUR_"):
-            return val, f"env:{name}"
-
-    search_files = env_paths if env_paths is not None else [
-        ROOT / ".env",
-        Path.cwd() / ".env",
-    ]
-    for ep in search_files:
-        if not ep.is_file():
-            continue
-        for raw in ep.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = raw.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            k = k.strip()
-            v = v.strip().strip('"').strip("'")
-            if k in ENV_KEY_NAMES and v and not v.startswith("YOUR_"):
-                return v, f"dotenv:{ep.name}:{k}"
-    return None, "none"
-
-
-def _parse_iso8601_duration(dur_str: str) -> int:
-    """Convert YouTube ISO 8601 duration (e.g. PT12M34S, PT1H2M5S) to integer seconds."""
-    m = re.fullmatch(r"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", str(dur_str or "").strip().upper())
-    if not m:
-        return 0
-    h = int(m.group(1) or 0)
-    mins = int(m.group(2) or 0)
-    s = int(m.group(3) or 0)
-    return h * 3600 + mins * 60 + s
 
 
 def _tokens(text: str) -> set[str]:
@@ -126,7 +76,7 @@ def is_already_covered(title: str, covered: list[dict], min_overlap: int = 3) ->
 
 
 def _parse_upload_dt(entry: dict) -> dt.datetime | None:
-    pub_iso = str(entry.get("published_at") or "").strip()
+    pub_iso = str(entry.get("published_at") or entry.get("publishTime") or "").strip()
     if pub_iso:
         try:
             return dt.datetime.fromisoformat(pub_iso.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
@@ -144,90 +94,6 @@ def _parse_upload_dt(entry: dict) -> dt.datetime | None:
     return None
 
 
-def fetch_channel_entries_yt_api(channel_cfg: dict, api_key: str, limit: int = 12, timeout: int = 20) -> list[dict]:
-    """Fetch recent videos for a channel via YouTube Data API v3 (~3 quota units/channel)."""
-    handle = str(channel_cfg.get("handle") or "").strip()
-    if not handle:
-        m = re.search(r"/@([^/]+)", str(channel_cfg.get("url") or ""))
-        handle = f"@{m.group(1)}" if m else ""
-    if not handle:
-        raise ValueError(f"Missing handle for channel config: {channel_cfg}")
-
-    # 1. Resolve handle -> uploads playlist ID (1 quota unit)
-    r_ch = requests.get(
-        f"{YT_API_BASE}/channels",
-        params={"part": "contentDetails,snippet", "forHandle": handle.lstrip("@"), "key": api_key},
-        timeout=timeout,
-    )
-    r_ch.raise_for_status()
-    ch_items = r_ch.json().get("items") or []
-    if not ch_items:
-        raise RuntimeError(f"YouTube API found no channel for handle '{handle}'")
-    uploads_pl = ((ch_items[0].get("contentDetails") or {}).get("relatedPlaylists") or {}).get("uploads")
-    if not uploads_pl:
-        raise RuntimeError(f"No uploads playlist found for '{handle}'")
-
-    # 2. Fetch latest video IDs from uploads playlist (1 quota unit)
-    r_pl = requests.get(
-        f"{YT_API_BASE}/playlistItems",
-        params={"part": "contentDetails", "playlistId": uploads_pl, "maxResults": min(50, max(1, int(limit))), "key": api_key},
-        timeout=timeout,
-    )
-    r_pl.raise_for_status()
-    vid_ids = [
-        str((it.get("contentDetails") or {}).get("videoId") or "").strip()
-        for it in (r_pl.json().get("items") or [])
-    ]
-    vid_ids = [v for v in vid_ids if v]
-    if not vid_ids:
-        return []
-
-    # 3. Batch-fetch exact snippet, statistics & duration for all videos (1 quota unit)
-    r_v = requests.get(
-        f"{YT_API_BASE}/videos",
-        params={"part": "snippet,statistics,contentDetails", "id": ",".join(vid_ids), "key": api_key},
-        timeout=timeout,
-    )
-    r_v.raise_for_status()
-    entries: list[dict] = []
-    for item in r_v.json().get("items") or []:
-        sn = item.get("snippet") or {}
-        st = item.get("statistics") or {}
-        cd = item.get("contentDetails") or {}
-        entries.append({
-            "id": str(item.get("id") or "").strip(),
-            "title": str(sn.get("title") or "").strip(),
-            "description": str(sn.get("description") or ""),
-            "published_at": str(sn.get("publishedAt") or ""),
-            "view_count": int(st.get("viewCount") or 0),
-            "duration": _parse_iso8601_duration(cd.get("duration", "")),
-        })
-    return entries
-
-
-def fetch_channel_entries_ytdlp(url: str, limit: int = 12) -> list[dict]:
-    """Fallback: fetch recent videos metadata via yt-dlp when no YouTube Data API key is configured."""
-    cmd = [
-        "yt-dlp",
-        "--skip-download",
-        "--dump-json",
-        "--no-warnings",
-        "--playlist-items", f"1-{int(limit)}",
-        url,
-    ]
-    res = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-    entries = []
-    for line in (res.stdout or "").splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            entries.append(json.loads(line))
-        except json.JSONDecodeError:
-            continue
-    return entries
-
-
 def score_channel_entries(
     channel_cfg: dict,
     entries: list[dict],
@@ -239,14 +105,16 @@ def score_channel_entries(
     enriched = []
     for e in entries:
         title = str(e.get("title") or "").strip()
-        vid_id = str(e.get("id") or "").strip()
+        vid_id = str(e.get("id") or e.get("videoId") or "").strip()
         if not title or not vid_id:
             continue
-        views = float(e.get("view_count") or 0)
+        views = float(e.get("view_count") or e.get("viewCount") or 0)
         pub = _parse_upload_dt(e)
         age_h = max(0.5, (now - pub).total_seconds() / 3600.0) if pub else None
         vph = (views / age_h) if age_h is not None else 0.0
         dur_s = float(e.get("duration") or 0)
+        if not dur_s and e.get("durationMs"):
+            dur_s = float(e["durationMs"]) / 1000.0
         enriched.append({
             "video_id": vid_id,
             "url": f"https://www.youtube.com/watch?v={vid_id}",
@@ -317,135 +185,85 @@ def cluster_cross_channel_topics(items: list[dict], min_overlap: int = 3) -> lis
     return out
 
 
-def fetch_transcript_signal_notes(video_url: str, out_path: Path) -> str:
-    """Download subtitle track via yt-dlp strictly as plain-text topic/source signal notes."""
-    with tempfile.TemporaryDirectory() as tmp:
-        tpl = str(Path(tmp) / "sub")
-        cmd = [
-            "yt-dlp",
-            "--skip-download",
-            "--write-auto-sub",
-            "--write-sub",
-            "--sub-langs", "en.*,hi.*",
-            "--sub-format", "vtt",
-            "--no-warnings",
-            "-o", tpl,
-            video_url,
-        ]
-        subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        vtts = sorted(Path(tmp).glob("*.vtt"))
-        if not vtts:
-            raise RuntimeError(f"No subtitles found for {video_url}")
-        pick = next((p for p in vtts if ".en" in p.name.lower()), vtts[0])
-        raw = pick.read_text(encoding="utf-8", errors="ignore")
-        lines = []
-        seen = set()
-        for ln in raw.splitlines():
-            s = ln.strip()
-            if not s or s.startswith("WEBVTT") or "-->" in s or s.startswith("NOTE") or s.startswith("Kind:") or s.startswith("Language:"):
-                continue
-            s = re.sub(r"<[^>]+>", "", s).strip()
-            if not s or s in seen:
-                continue
-            seen.add(s)
-            lines.append(s)
-        header = (
-            f"# SIGNAL BRIEF ONLY (DO NOT PARAPHRASE OR COPY)\n"
-            f"# Source URL: {video_url}\n"
-            f"# Track: {pick.name}\n"
-            f"# Rule: Extract ONLY key topic, entities, hook question & cited reports. Verify independently from 2+ primary sources.\n\n"
-        )
-        text = header + " ".join(lines)
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(text, encoding="utf-8")
-        return str(out_path)
-
-
-def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Geopolitics Competitor Velocity Outlier Radar (YouTube Data API v3 primary)")
-    ap.add_argument("--config", default=str(DEFAULT_CONFIG), help="Path to channels_radar.json")
-    ap.add_argument("--covered", default=str(DEFAULT_COVERED), help="Path to covered_topics.md")
-    ap.add_argument("--channels", nargs="*", help="Filter by handle(s), e.g. @adda247-skills")
-    ap.add_argument("--limit", type=int, default=10, help="Recent videos to inspect per channel")
-    ap.add_argument("--max-age-h", type=float, default=None, help="Override max age window in hours")
-    ap.add_argument("--api-key", default=None, help="Explicit YouTube Data API v3 key (otherwise reads YOUTUBE_API_KEY_shivansh / .env)")
-    ap.add_argument("--backend", choices=["auto", "youtube_api", "ytdlp"], default="auto", help="Data source backend (default: auto -> youtube_api if key found)")
-    ap.add_argument("--out", default=None, help="Output JSON report path")
-    ap.add_argument("--brief-transcript", default=None, help="Video URL to extract plain-text signal notes from")
-    args = ap.parse_args()
-
-    if args.brief_transcript:
-        out = Path(args.out or "signal_notes.txt")
-        saved = fetch_transcript_signal_notes(args.brief_transcript, out)
-        print(f"Saved signal notes -> {saved}")
-        return 0
-
-    api_key, key_source = load_youtube_api_key(args.api_key)
-    use_api = (args.backend == "youtube_api") or (args.backend == "auto" and bool(api_key))
-    if use_api and not api_key:
-        print(
-            "ERROR: YouTube Data API key not found. Set YOUTUBE_API_KEY_shivansh in your local .env file or pass --api-key.",
-            file=sys.stderr,
-        )
-        return 2
-    backend_used = "youtube_api" if use_api else "ytdlp"
-
-    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
-    max_age_h = float(args.max_age_h if args.max_age_h is not None else cfg.get("max_age_hours", 72))
+def score_builtin_youtube_payload(
+    raw_data: dict | list,
+    cfg: dict,
+    covered: list[dict],
+    now: dt.datetime | None = None,
+    max_age_hours: float | None = None,
+) -> dict:
+    """Score video entries gathered from built-in YouTube search & video-details tools."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    max_age_h = float(max_age_hours if max_age_hours is not None else cfg.get("max_age_hours", 72))
     outlier_mult = float(cfg.get("outlier_vph_multiplier", 1.6))
-    covered = load_covered_topics(Path(args.covered))
-    now = dt.datetime.now(dt.timezone.utc)
 
-    channels = cfg.get("channels", [])
-    if args.channels:
-        want = {c.lower() for c in args.channels}
-        channels = [c for c in channels if c.get("handle", "").lower() in want]
+    ch_map = {c.get("handle", "").lower(): c for c in cfg.get("channels", [])}
+    grouped: dict[str, list[dict]] = {}
+    if isinstance(raw_data, dict) and "channels" in raw_data and isinstance(raw_data["channels"], dict):
+        for h, vids in raw_data["channels"].items():
+            grouped[h.lower()] = list(vids or [])
+    else:
+        rows = raw_data if isinstance(raw_data, list) else raw_data.get("videos", [])
+        for row in rows:
+            h = str(row.get("handle") or row.get("channel") or "@unknown").lower()
+            grouped.setdefault(h, []).append(row)
 
     all_items: list[dict] = []
-    errors: list[dict] = []
-    for ch in channels:
-        try:
-            if use_api and api_key:
-                entries = fetch_channel_entries_yt_api(ch, api_key, limit=args.limit)
-            else:
-                entries = fetch_channel_entries_ytdlp(ch["url"], limit=args.limit)
-            scored = score_channel_entries(ch, entries, now, covered, max_age_hours=max_age_h, outlier_mult=outlier_mult)
-            all_items.extend(scored)
-            print(f"[OK:{backend_used}] {ch['handle']}: {len(scored)} videos scanned", file=sys.stderr)
-        except Exception as exc:
-            errors.append({"channel": ch.get("handle"), "error": str(exc)})
-            print(f"[WARN:{backend_used}] {ch['handle']}: {exc}", file=sys.stderr)
+    for h_key, entries in grouped.items():
+        ch_cfg = ch_map.get(h_key) or {"name": h_key, "handle": h_key, "language": "en", "weight": 1.0}
+        scored = score_channel_entries(ch_cfg, entries, now, covered, max_age_hours=max_age_h, outlier_mult=outlier_mult)
+        all_items.extend(scored)
 
     all_items.sort(key=lambda x: (x["is_outlier"], x["weighted_score"], x["views_per_hour"]), reverse=True)
     outliers = [x for x in all_items if x["is_outlier"]]
     clusters = cluster_cross_channel_topics(all_items)
 
-    report = {
+    return {
         "generated_utc": now.isoformat(),
-        "backend": backend_used,
-        "key_source": key_source if use_api else "none",
+        "backend": "builtin_youtube",
         "max_age_hours": max_age_h,
         "outlier_vph_multiplier": outlier_mult,
         "total_scanned": len(all_items),
         "outlier_count": len(outliers),
-        "errors": errors,
+        "errors": [],
         "top_clusters": clusters[:10],
         "outliers": outliers[:15],
         "all_videos": all_items,
     }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(
+        description="Channel 2 Geopolitics Competitor Velocity Outlier Radar (built-in YouTube search input)"
+    )
+    ap.add_argument("--input", required=True, help="JSON file of recent videos collected via built-in YouTube search & video-details")
+    ap.add_argument("--config", default=str(DEFAULT_CONFIG), help="Path to channels_radar.json")
+    ap.add_argument("--covered", default=str(DEFAULT_COVERED), help="Path to covered_topics.md")
+    ap.add_argument("--max-age-h", type=float, default=None, help="Override max age window in hours")
+    ap.add_argument("--out", default=None, help="Output JSON report path")
+    args = ap.parse_args()
+
+    cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    covered = load_covered_topics(Path(args.covered))
+    raw_data = json.loads(Path(args.input).read_text(encoding="utf-8"))
+    report = score_builtin_youtube_payload(raw_data, cfg, covered, max_age_hours=args.max_age_h)
 
     payload = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
         outp = Path(args.out)
         outp.parent.mkdir(parents=True, exist_ok=True)
         outp.write_text(payload, encoding="utf-8")
-        print(f"Wrote radar report -> {outp} ({len(all_items)} scanned, {len(outliers)} outliers, {len(clusters)} hot clusters, backend={backend_used})")
+        print(
+            f"Wrote radar report -> {outp} "
+            f"({report['total_scanned']} scanned, {report['outlier_count']} outliers, "
+            f"{len(report['top_clusters'])} hot clusters, backend=builtin_youtube)"
+        )
     else:
         print(payload)
 
-    if len(all_items) == 0:
+    if report["total_scanned"] == 0:
         print(
-            "ERROR: Competitor radar scanned 0 videos across all channels. Fix API key / network before TOPIC_GATE — do NOT fall back to evergreen memory topics.",
+            "ERROR: Competitor radar scanned 0 videos across all channels. Poll channels via built-in YouTube search before TOPIC_GATE — do NOT fall back to evergreen memory topics.",
             file=sys.stderr,
         )
         return 1
