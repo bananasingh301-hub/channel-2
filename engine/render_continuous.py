@@ -1225,11 +1225,14 @@ def _capture_html_to_mp4(
             )
             try:
                 browser = p.chromium.launch(headless=True)
-            except Exception:
+            except Exception as primary_exc:
                 launch_kw: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
                 if exe:
                     launch_kw["executable_path"] = exe
-                browser = p.chromium.launch(**launch_kw)
+                try:
+                    browser = p.chromium.launch(**launch_kw)
+                except Exception as fallback_exc:
+                    raise fallback_exc from primary_exc
             try:
                 page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
                 page.goto(_file_uri(html_path), wait_until="load")

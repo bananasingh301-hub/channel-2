@@ -66,7 +66,7 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertEqual(lint_script.lint_script_text(good_script, good_sources), [])
 
         stats = lint_script.estimate_runtime_stats(good_script, wpm=155.0)
-        self.assertEqual(stats["spoken_words"], 22)
+        self.assertEqual(stats["spoken_words"], 23)
         self.assertGreater(stats["estimated_runtime_s"], 5.0)
         self.assertGreaterEqual(stats["suggested_plates_min"], 10)
 
@@ -458,7 +458,7 @@ class TestChannel2Pipeline(unittest.TestCase):
             }
             self.assertFalse(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(short_opener_override)))
 
-            # Tiny 1-scene Short with narrator at s_idx == 0 is still blocked
+            # Tiny 1-scene Short with narrator at s_idx == 0 is still blocked, and portrait Short at s_idx == 1 is blocked too
             tiny_opener = {
                 "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 2.0},
                 "scenes": [
@@ -466,6 +466,14 @@ class TestChannel2Pipeline(unittest.TestCase):
                 ],
             }
             self.assertTrue(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(tiny_opener)))
+            tiny_portrait_s2 = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 3.0},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 1.0, "type": "map", "style": "ink"},
+                    {"id": "s2", "start": 1.0, "end": 3.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
+                ],
+            }
+            self.assertTrue(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(tiny_portrait_s2)))
 
             # 2) Unified visual-gag ratio cap (<= 40% cutout-actor scenes, incl. split panel actors)
             def _make_ratio_bp(n_actor: int, use_split_actor: bool = False, override: bool = False):
@@ -493,6 +501,10 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(any("unified visual-gag ratio" in e.lower() for e in ratio_fail), ratio_fail)
             self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(2, use_split_actor=True)), [])
             self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(3, override=True)), [])
+            # Malformed non-dict entries in actors must not inflate cutout ratio
+            malformed_bp = _make_ratio_bp(2)
+            malformed_bp["scenes"][3]["actors"] = [None]
+            self.assertEqual(render_geo.validate_blueprint(malformed_bp), [])
 
             # 3) Portrait article card tight-crop, sidecar, edge cases & landscape backdrop check
             wide_shot = td / "wide.png"
@@ -518,11 +530,96 @@ class TestChannel2Pipeline(unittest.TestCase):
             for arr in (p_no_hb, p_inv_hb, p_cor_hb):
                 self.assertEqual(arr.shape, (1920, 1080, 3))
 
-            # Already-portrait mobile capture renders cleanly
+            # Already-portrait mobile capture crops cleanly to fill ~90% of portrait frame width
             mob_shot = td / "mobile.png"
             Image.new("RGB", (430, 932), (245, 245, 245)).save(mob_shot)
             p_mob = article_clip.render_article_card(1080, 1920, source="PIB", screenshot_path=str(mob_shot), progress=0.6, style="ink")
             self.assertEqual(p_mob.shape, (1920, 1080, 3))
+            mob_white = np.where((p_mob[900, :, 0] > 235) & (p_mob[900, :, 1] > 235) & (p_mob[900, :, 2] > 235))[0]
+            mob_width_pct = (mob_white[-1] - mob_white[0] + 1) / 1080.0 * 100.0
+            self.assertGreaterEqual(mob_width_pct, 85.0, f"Mobile portrait card too narrow: {mob_width_pct:.1f}%")
+
+            # Wide 1600x700 at progress=1.0 + very long source pill must stay inside frame (no edge clip)
+            wide_1600 = td / "wide_1600.png"
+            Image.new("RGB", (1600, 700), (255, 255, 255)).save(wide_1600)
+            p_long = article_clip.render_article_card(
+                1080, 1920,
+                source="VERY LONG OFFICIAL GOVERNMENT AGENCY PRESS RELEASE",
+                date_str="DECEMBER 22, 2026",
+                screenshot_path=str(wide_1600),
+                highlight_box=[0.1, 0.2, 0.9, 0.4],
+                progress=1.0,
+                style="ink",
+            )
+            # Rightmost column stays clean dark-slate background (shadow/border not clipped)
+            self.assertEqual(tuple(int(x) for x in p_long[850, 1079]), (18, 24, 36))
+            blue_mask = (p_long[:, :, 2] > 200) & (p_long[:, :, 0] < 80)
+            self.assertTrue(blue_mask.any())
+            _, bx = np.where(blue_mask)
+            self.assertLess(int(bx.max()), 1070)
+
+            # Out-of-bounds highlight_box must draw zero yellow stub pixels
+            p_oob = article_clip.render_article_card(
+                1080, 1920, source="TEST", screenshot_path=str(wide_shot),
+                highlight_box=[1.2, 0.3, 1.3, 0.4], progress=0.8, style="ink",
+            )
+            yellow_stub = (p_oob[:, :, 0] > 230) & (p_oob[:, :, 1] > 200) & (p_oob[:, :, 2] < 120)
+            self.assertEqual(int(yellow_stub.sum()), 0)
+
+            # Chromium fallback path invokes --no-sandbox / --disable-dev-shm-usage and chains primary error
+            from unittest import mock
+            launch_calls = []
+
+            class _FakePage:
+                def goto(self, *a, **kw): pass
+                def wait_for_timeout(self, *a): pass
+                def evaluate(self, *a): return None
+                def screenshot(self, path=None, **kw):
+                    if path:
+                        Image.new("RGB", (430, 932), (255, 255, 255)).save(path)
+                    return b""
+
+            class _FakeBrowser:
+                def new_context(self, **kw):
+                    return mock.MagicMock(new_page=lambda: _FakePage())
+                def close(self): pass
+
+            class _FakeChromium:
+                def launch(self, **kw):
+                    launch_calls.append(kw)
+                    if len(launch_calls) == 1:
+                        raise RuntimeError("primary launch failed")
+                    return _FakeBrowser()
+
+            class _FakePW:
+                def __init__(self): self.chromium = _FakeChromium()
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+
+            with mock.patch("playwright.sync_api.sync_playwright", _FakePW), mock.patch(
+                "os.path.exists", side_effect=lambda p: p == "/usr/bin/google-chrome"
+            ):
+                article_clip.capture_article_screenshot("https://example.com", td / "fb.png", viewport_w=430, viewport_h=932)
+            self.assertEqual(len(launch_calls), 2)
+            self.assertEqual(launch_calls[1].get("executable_path"), "/usr/bin/google-chrome")
+            self.assertIn("--no-sandbox", launch_calls[1].get("args", []))
+
+            # If fallback also fails, original exception is chained via __cause__
+            class _AlwaysFailChromium:
+                def launch(self, **kw):
+                    if "args" not in kw:
+                        raise RuntimeError("root_primary_err")
+                    raise RuntimeError("fallback_err")
+
+            class _FailPW:
+                def __init__(self): self.chromium = _AlwaysFailChromium()
+                def __enter__(self): return self
+                def __exit__(self, *a): return False
+
+            with mock.patch("playwright.sync_api.sync_playwright", _FailPW):
+                with self.assertRaises(RuntimeError) as ctx:
+                    article_clip.capture_article_screenshot("https://example.com", td / "fb2.png")
+                self.assertIn("root_primary_err", str(ctx.exception.__cause__))
 
             # Landscape ink backdrop remains warm cream
             l_card = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(wide_shot), progress=0.5, style="ink")

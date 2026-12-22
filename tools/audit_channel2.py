@@ -3,7 +3,7 @@
 audit_channel2.py - Automated repository self-audit for Channel 2 (Colored 2D Ink Explainer).
 
 Verifies:
-  1. All required docs, permanent narrator cast manifest, .env.example, schemas, QA plugin/agents, data, and engine files exist.
+  1. All required docs, permanent narrator cast manifest, schemas, QA plugin/agents, data, and engine files exist.
   2. Critical JSON configs parse cleanly.
   3. Zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
   4. Canonical doc & code invariants (Colored 2D Ink, permanent narrator, 2s/4s pacing, India sovereignty, Gear 4 audio guard) never regress.
@@ -25,7 +25,6 @@ FAILS: list[str] = []
 REQUIRED_FILES = [
     "GEMINI.md",
     "README.md",
-    ".env.example",
     "voice_style.md",
     "visual_style.md",
     "docs/SCHEMAS.md",

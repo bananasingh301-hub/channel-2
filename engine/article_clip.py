@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 from pathlib import Path
 
@@ -80,14 +81,18 @@ def capture_article_screenshot(
         )
         try:
             browser = p.chromium.launch(headless=True)
-        except Exception:
+        except Exception as primary_exc:
             launch_kw: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
             if _exe:
                 launch_kw["executable_path"] = _exe
-            browser = p.chromium.launch(**launch_kw)
+            try:
+                browser = p.chromium.launch(**launch_kw)
+            except Exception as fallback_exc:
+                raise fallback_exc from primary_exc
         try:
             ctx = browser.new_context(
                 viewport={"width": viewport_w, "height": viewport_h},
+                device_scale_factor=2 if viewport_w < viewport_h else 1,
                 user_agent=(
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
@@ -214,31 +219,39 @@ def render_article_card(
     for gy in range(0, H, step):
         draw.line([(0, gy), (W, gy)], fill=grid_col, width=1)
 
-    shot = Image.open(screenshot_path).convert("RGB")
+    with Image.open(screenshot_path) as _im:
+        shot = _im.convert("RGB")
     sw, sh = shot.width, shot.height
 
-    # Resolve highlight_box from arg or sidecar .json
-    hbox: list[float] | None = None
-    if highlight_box and len(highlight_box) == 4:
+    def _valid_hbox(raw) -> list[float] | None:
+        if not raw or len(raw) != 4:
+            return None
         try:
-            cand = [float(v) for v in highlight_box]
-            if cand[2] > cand[0] and cand[3] > cand[1]:
-                hbox = cand
+            c = [float(v) for v in raw]
         except (TypeError, ValueError):
-            hbox = None
+            return None
+        if not all(math.isfinite(v) for v in c):
+            return None
+        if c[2] <= c[0] or c[3] <= c[1]:
+            return None
+        # Reject boxes completely outside the normalized screenshot viewport
+        if c[2] <= 0.0 or c[0] >= 1.0 or c[3] <= 0.0 or c[1] >= 1.0:
+            return None
+        return [max(0.0, min(1.0, c[0])), max(0.0, min(1.0, c[1])), max(0.0, min(1.0, c[2])), max(0.0, min(1.0, c[3]))]
+
+    # Resolve highlight_box from arg or sidecar .json
+    hbox: list[float] | None = _valid_hbox(highlight_box)
     if hbox is None:
         sidecar = Path(screenshot_path).with_suffix(".json")
         if sidecar.is_file():
             try:
                 loaded_hb = json.loads(sidecar.read_text(encoding="utf-8")).get("highlight_box")
-                if loaded_hb and len(loaded_hb) == 4:
-                    cand = [float(v) for v in loaded_hb]
-                    if cand[2] > cand[0] and cand[3] > cand[1]:
-                        hbox = cand
+                hbox = _valid_hbox(loaded_hb)
             except (OSError, ValueError, TypeError):
                 hbox = None
 
-    # Portrait readability upgrade: tight-crop wide desktop screenshots around the headline/highlight region
+    # Portrait readability upgrade: crop wide desktop screenshots OR overly tall mobile screenshots
+    # so the headline/receipt fills ~90% of portrait screen width cleanly above subtitles.
     if is_portrait and sw > sh * 1.05:
         if hbox:
             bw = max(0.36, hbox[2] - hbox[0])
@@ -262,16 +275,37 @@ def render_article_card(
             cu_span = max(1e-6, (px1 - px0) / float(sw))
             cv_span = max(1e-6, (py1 - py0) / float(sh))
             cu0, cv0 = px0 / float(sw), py0 / float(sh)
-            hbox = [
-                max(0.0, min(1.0, (hbox[0] - cu0) / cu_span)),
-                max(0.0, min(1.0, (hbox[1] - cv0) / cv_span)),
-                max(0.0, min(1.0, (hbox[2] - cu0) / cu_span)),
-                max(0.0, min(1.0, (hbox[3] - cv0) / cv_span)),
-            ]
+            nx0 = max(0.0, min(1.0, (hbox[0] - cu0) / cu_span))
+            ny0 = max(0.0, min(1.0, (hbox[1] - cv0) / cv_span))
+            nx1 = max(0.0, min(1.0, (hbox[2] - cu0) / cu_span))
+            ny1 = max(0.0, min(1.0, (hbox[3] - cv0) / cv_span))
+            hbox = [nx0, ny0, nx1, ny1] if (nx1 - nx0 > 1e-4 and ny1 - ny0 > 1e-4) else None
+    elif is_portrait and sh > sw * 1.15:
+        target_aspect = 0.92
+        crop_h = min(1.0, (sw / max(1.0, float(sh))) / target_aspect)
+        if hbox:
+            bh = max(0.05, hbox[3] - hbox[1])
+            crop_h = min(1.0, max(crop_h, bh * 2.2))
+            cy = 0.5 * (hbox[1] + hbox[3])
+            v0 = max(0.0, min(1.0 - crop_h, cy - crop_h * 0.40))
+        else:
+            v0 = 0.0
+        v1 = min(1.0, v0 + crop_h)
+        py0 = int(round(v0 * sh))
+        py1 = min(sh, max(py0 + 64, int(round(v1 * sh))))
+        shot = shot.crop((0, py0, sw, py1))
+        if hbox:
+            cv_span = max(1e-6, (py1 - py0) / float(sh))
+            cv0 = py0 / float(sh)
+            ny0 = max(0.0, min(1.0, (hbox[1] - cv0) / cv_span))
+            ny1 = max(0.0, min(1.0, (hbox[3] - cv0) / cv_span))
+            hbox = [hbox[0], ny0, hbox[2], ny1] if (hbox[2] - hbox[0] > 1e-4 and ny1 - ny0 > 1e-4) else None
 
-    # Gentle kinetic push-in (1.00 -> 1.05x) so the clipping feels alive, never frozen
+    # Gentle kinetic push-in (1.00 -> 1.05x) while keeping border + offset shadow inside frame
+    pad = 10
     zoom = 1.0 + 0.05 * max(0.0, min(1.0, float(progress)))
-    max_w = int(W * (0.93 if is_portrait else 0.84) * zoom)
+    safe_max_w = max(32, W - 2 * (pad + 16))
+    max_w = min(safe_max_w, int(W * (0.90 if is_portrait else 0.84) * zoom))
     max_h = int(H * (0.58 if is_portrait else 0.72) * zoom)
     scale = min(max_w / max(1, shot.width), max_h / max(1, shot.height))
     nw, nh = max(32, int(round(shot.width * scale))), max(32, int(round(shot.height * scale)))
@@ -283,13 +317,12 @@ def render_article_card(
         sy = max(int(H * 0.08), int(H * (0.74 if is_portrait else 0.82)) - nh)
 
     # Crisp ink paper-clipping card + bold offset shadow
-    pad = 10
     draw.rounded_rectangle([sx - pad + 14, sy - pad + 16, sx + nw + pad + 14, sy + nh + pad + 16], radius=14, fill=(4, 6, 12, 185))
     draw.rounded_rectangle([sx - pad, sy - pad, sx + nw + pad, sy + nh + pad], radius=14, fill=(255, 255, 255, 255), outline=(17, 17, 17, 255), width=5)
     img.paste(shot_r, (sx, sy))
 
     # Animated yellow highlighter sweep over real DOM highlight_box
-    if hbox and len(hbox) == 4:
+    if hbox and len(hbox) == 4 and (hbox[2] - hbox[0] > 1e-4) and (hbox[3] - hbox[1] > 1e-4):
         u = max(0.0, min(1.0, (progress - 0.10) / 0.48))
         if u > 0.0:
             hx0 = sx + float(hbox[0]) * nw - 6
@@ -299,15 +332,30 @@ def render_article_card(
             if hx1 > hx0 and hy1 > hy0:
                 draw.rectangle([hx0, hy0, hx1, hy1], fill=hl_col)
 
-    # Bold source + date pill cleanly tucked above the top-left of the clipping
+    # Bold source + date pill cleanly tucked above the top-left of the clipping (clamped within frame)
     if source:
-        sfont = _load_font(max(22, int(H * (0.020 if is_portrait else 0.024))), bold=True)
         lbl = source.upper() + (f" · {date_str.upper()}" if date_str else "")
-        bb = draw.textbbox((0, 0), lbl, font=sfont)
-        tw, th = bb[2] - bb[0], bb[3] - bb[1]
-        px = max(24, sx + 8)
+        fsize = max(22, int(H * (0.020 if is_portrait else 0.024)))
+        min_fsize = max(14, int(H * 0.013))
+        max_pill_w = max(80, W - 48)
+        while True:
+            sfont = _load_font(fsize, bold=True)
+            bb = draw.textbbox((0, 0), lbl, font=sfont)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+            if tw + 30 <= max_pill_w or fsize <= min_fsize:
+                break
+            fsize = max(min_fsize, fsize - 2)
+        if tw + 30 > max_pill_w:
+            while len(lbl) > 4:
+                lbl = lbl[:-2].rstrip() + "…"
+                bb = draw.textbbox((0, 0), lbl, font=sfont)
+                tw, th = bb[2] - bb[0], bb[3] - bb[1]
+                if tw + 30 <= max_pill_w:
+                    break
+        pill_w = tw + 30
+        px = max(24, min(sx + 8, W - 24 - pill_w))
         py = max(24, sy - th - 30)
-        draw.rounded_rectangle([px, py, px + tw + 30, py + th + 16], radius=8, fill=(*accent, 255), outline=(17, 17, 17, 255), width=3)
+        draw.rounded_rectangle([px, py, px + pill_w, py + th + 16], radius=8, fill=(*accent, 255), outline=(17, 17, 17, 255), width=3)
         draw.text((px + 15, py + 7), lbl, font=sfont, fill=(255, 255, 255, 255))
 
     return np.asarray(img, dtype=np.uint8)

@@ -249,17 +249,22 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                     break
         if has_narrator:
             narrator_scenes += 1
-        has_any_actor = bool(s.get("actors"))
+        has_any_actor = any(isinstance(a, dict) for a in (s.get("actors") or []))
         if not has_any_actor and stype == "split":
-            has_any_actor = any(bool((s.get(sk) or {}).get("actors")) for sk in ("left", "right"))
+            has_any_actor = any(
+                any(isinstance(a, dict) for a in ((s.get(sk) or {}).get("actors") or []))
+                for sk in ("left", "right")
+            )
         if has_any_actor:
             actor_scenes += 1
+        sz_meta = meta.get("size")
+        is_portrait_meta = isinstance(sz_meta, (list, tuple)) and len(sz_meta) == 2 and sz_meta[1] > sz_meta[0]
         if (
             runtime_s <= 65.0
             and t0 < 2.5
             and has_narrator
             and not meta.get("allow_narrator_opener")
-            and (runtime_s >= 5.0 or s_idx == 0)
+            and (runtime_s >= 5.0 or s_idx == 0 or is_portrait_meta)
         ):
             errs.append(
                 f"[{sid}] Boring Short opener blocked: do not place permanent narrator in the opening 0-3s hook. "
