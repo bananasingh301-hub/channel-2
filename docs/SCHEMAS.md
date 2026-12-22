@@ -15,7 +15,7 @@ Canonical JSON structures produced and consumed across the Channel 2 Colored 2D 
     "envoy_a": {
       "display_name": "Indian Trade Envoy",
       "outfit_lock": "charcoal Nehru jacket over crisp white kurta",
-      "appearance_lock": "colored 2D ink explainer style, bold #111111 outlines, short salt-and-pepper hair, thin glasses"
+      "appearance_lock": "colored 2D ink explainer style, bold black ink outlines, short salt-and-pepper hair, thin glasses"
     }
   }
 }
@@ -153,11 +153,11 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 
 ### Key Guardrails Enforced by `render_geo.py --validate-only`
 - `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
-- `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame.
+- `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame. *(Use `"style3"` on plate-only / map / article / connector beats unless matching `style3` actor cutouts exist.)*
 - **Compulsory `<= 20%` Narrator Cap:** On `>= 5` scenes, `leader: "narrator"` may appear in at most `floor(0.20 * len(scenes))` scenes (including `split` panels).
 - **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 blank-grid `cutout` scene without a `plate` per episode (`>= 4` scenes).
 - **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion are rejected; any `cutout`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
-- **Real Article Screenshots & Disk File Verification:** `type: "article"` requires real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.
+- **Hard `<= 20.0s` Total Article Cap & Real Screenshots:** Total combined `type: "article"` duration across the entire video MUST be `<= 20.0s`. Every `type: "article"` scene requires a real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.
 - `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
 - `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
 - `ai_loop`: requires `clip_path` pointing to a targeted `3s` `360p` `1 take` `Omni 1.2 Flash` loop (zero living-leader deepfakes).
