@@ -47,12 +47,15 @@ import cast_manager  # noqa: E402
 import cinematic_fx  # noqa: E402
 import map_engine  # noqa: E402
 import procedural_fx  # noqa: E402
+_MOTION_CARDS_IMPORT_ERR: str | None = None
 try:
     import motion_cards  # noqa: E402
     import card_3d  # noqa: E402
     card_3d.install_3d_cards(motion_cards)
-except Exception:
+except Exception as _mc_exc:
     motion_cards = None
+    _MOTION_CARDS_IMPORT_ERR = f"{type(_mc_exc).__name__}: {_mc_exc}"
+    print(f"[WARN] motion_cards/card_3d failed to import: {_MOTION_CARDS_IMPORT_ERR}", file=sys.stderr)
 
 VALID_STYLES = ("dslr", "ink", "style1", "style3")
 VALID_CAMERA_ANGLES = (
@@ -147,18 +150,19 @@ def _has_camera_motion(scene: dict) -> bool:
     cam = scene.get("camera")
     if not isinstance(cam, dict):
         return False
-    keys = cam.get("keys") or []
+    keys = [k for k in (cam.get("keys") or []) if isinstance(k, dict)]
     if len(keys) < 2:
         return bool(cam.get("handheld"))
     z0 = float(keys[0].get("zoom", 1.0))
     p0 = keys[0].get("pan") or [0.5, 0.5]
+    ft0 = keys[0].get("focus_target")
     for k in keys[1:]:
         if abs(float(k.get("zoom", 1.0)) - z0) >= 0.04:
             return True
         pk = k.get("pan") or [0.5, 0.5]
         if abs(float(pk[0]) - float(p0[0])) >= 0.02 or abs(float(pk[1]) - float(p0[1])) >= 0.02:
             return True
-        if k.get("focus_target") and k.get("focus_target") != keys[0].get("focus_target"):
+        if k.get("focus_target") != ft0 and (k.get("focus_target") or ft0):
             return True
     return False
 
@@ -232,9 +236,14 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         if dur <= 0:
             errs.append(f"[{sid}] Non-positive duration ({dur:.2f}s).")
         stype = s.get("type", "cutout")
-        style = s.get("style", "ink")
+        style = s.get("style", "dslr")
         if style not in VALID_STYLES:
             errs.append(f"[{sid}] Invalid style '{style}' (must be dslr, ink, style1, or style3).")
+        if s.get("cards") and motion_cards is None:
+            errs.append(
+                f"[{sid}] Scene defines 'cards' but engine/motion_cards.py failed to import"
+                + (f": {_MOTION_CARDS_IMPORT_ERR}" if _MOTION_CARDS_IMPORT_ERR else ".")
+            )
 
         tr_out = s.get("transition_out")
         if isinstance(tr_out, dict):
@@ -279,13 +288,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 "Open frame 0.00s on a concrete unified visual gag/object plate or 3s hero clip."
             )
         if (runtime_s <= 65.0 or is_portrait_meta) and t0 < 0.25 and stype == "cutout" and not meta.get("allow_static_opener") and (runtime_s >= 5.0 or is_portrait_meta):
-            ckeys = (s.get("camera") or {}).get("keys") or []
-            has_cam_move = len(ckeys) >= 2 and (
-                abs(float(ckeys[-1].get("zoom", 1.0)) - float(ckeys[0].get("zoom", 1.0))) >= 0.04
-                or ckeys[-1].get("focus_target") != ckeys[0].get("focus_target")
-                or ckeys[-1].get("pan") != ckeys[0].get("pan")
-            )
-            if not (has_cam_move or s.get("fx") or s.get("cards") or s.get("stat_card")):
+            if not (_has_camera_motion(s) or s.get("fx") or s.get("cards") or s.get("stat_card")):
                 errs.append(
                     f"[{sid}] Kinetic cold open required: Frame 0 (0-3s) must start mid-action "
                     "(3s ai_loop hero clip, active camera punch/focus_target, diegetic card, or FX)."
@@ -473,6 +476,9 @@ def _make_bg(
         if style == "style3":
             top = np.array([34, 24, 30], dtype=np.float32)
             bot = np.array([18, 18, 26], dtype=np.float32)
+        elif style == "dslr":
+            top = np.array([24, 30, 38], dtype=np.float32)
+            bot = np.array([12, 16, 22], dtype=np.float32)
         elif style == "ink":
             top = np.array([253, 250, 231], dtype=np.float32)
             bot = np.array([242, 236, 214], dtype=np.float32)
@@ -486,7 +492,7 @@ def _make_bg(
         step = max(60, W // 18)
         if style == "ink":
             line_col = (26, 26, 26, 18)
-        elif style == "style1":
+        elif style in ("style1", "dslr"):
             line_col = (255, 255, 255, 14)
         else:
             line_col = (239, 68, 68, 20)
@@ -505,6 +511,9 @@ def _make_bg(
         if style == "ink":
             bar_col = (17, 17, 17, 245)
             txt_col = (255, 230, 25, 255)
+        elif style == "dslr":
+            bar_col = (15, 23, 42, 235)
+            txt_col = (255, 209, 102, 255)
         elif style == "style1":
             bar_col = (59, 130, 246, 255)
             txt_col = (255, 255, 255, 255)
@@ -1017,7 +1026,7 @@ def _render_scene_rgb(
     lt = max(0.0, gt - s0)
     dur = max(0.01, s1 - s0)
     u = min(1.0, lt / dur)
-    style = scene.get("style", "ink")
+    style = scene.get("style", "dslr")
     stype = scene.get("type", "cutout")
     actors_pos: dict[str, tuple[float, float, float]] = {}
 
@@ -1104,8 +1113,7 @@ def _render_scene_rgb(
             arr_p = np.asarray(img, dtype=np.uint8)
             if scene.get("living_plate"):
                 arr_p = procedural_fx.apply_living_mesh_warp(arr_p, lt, scene["living_plate"])
-            if scene.get("plate_blur") is not None:
-                arr_p = procedural_fx.apply_subject_dof_blur(arr_p, scene, scene.get("actors") or [])
+            arr_p = procedural_fx.apply_subject_dof_blur(arr_p, scene, scene.get("actors") or [])
             img = Image.fromarray(arr_p)
         for actor in scene.get("actors") or []:
             _paste_actor(img, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos, subs=subs)
@@ -1119,7 +1127,12 @@ def _render_scene_rgb(
         _draw_stat_card(s_img, scene["stat_card"], lt)
         rgb = np.asarray(s_img, dtype=np.uint8).copy()
 
-    if scene.get("cards") and motion_cards is not None:
+    if scene.get("cards"):
+        if motion_cards is None:
+            raise RuntimeError(
+                f"[{scene.get('id', '?')}] Cannot render scene 'cards': engine/motion_cards.py unavailable"
+                + (f" ({_MOTION_CARDS_IMPORT_ERR})" if _MOTION_CARDS_IMPORT_ERR else "")
+            )
         for _card in scene["cards"]:
             if isinstance(_card, dict):
                 _c = dict(_card)

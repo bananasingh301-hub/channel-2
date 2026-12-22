@@ -204,7 +204,7 @@ def render_article_card(
 
     is_portrait = H > W
     # Sleek high-contrast editorial desk backdrop (never empty flat beige on mobile)
-    bg_col = (18, 24, 36) if (is_portrait or style == "style3") else (242, 236, 214)
+    bg_col = (18, 24, 36) if (is_portrait or style in ("style3", "dslr")) else (242, 236, 214)
     accent = (37, 99, 235) if style != "style3" else (220, 38, 38)
     hl_col = (255, 224, 40, 175)
 
@@ -213,7 +213,7 @@ def render_article_card(
 
     # Subtle editorial blueprint grid backdrop
     step = max(48, W // 18)
-    grid_col = (255, 255, 255, 14) if (is_portrait or style == "style3") else (26, 26, 26, 16)
+    grid_col = (255, 255, 255, 14) if (is_portrait or style in ("style3", "dslr")) else (26, 26, 26, 16)
     for gx in range(0, W, step):
         draw.line([(gx, 0), (gx, H)], fill=grid_col, width=1)
     for gy in range(0, H, step):

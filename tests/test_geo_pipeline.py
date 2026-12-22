@@ -445,6 +445,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                     {"id": "s1", "start": 0.0, "end": 2.5, "type": "map", "style": "ink"},
                     {"id": "s2", "start": 2.5, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
                     {"id": "s3", "start": 4.5, "end": 7.5, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                    {"id": "s4", "start": 7.5, "end": 10.5, "type": "ai_loop", "style": "ink", "clip_path": "l2.mp4"},
                 ],
             }
             self.assertEqual(render_geo.validate_blueprint(short_opener_25), [])
@@ -644,6 +645,190 @@ class TestChannel2Pipeline(unittest.TestCase):
             sf.write(str(tone_2k_wav), tone_2k, sr)
             bus_2k = mix_audio.render_music([{"file": str(tone_2k_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_on, -15.0)
             self.assertAlmostEqual(mix_audio.active_rms_db(bus_2k), -39.0, delta=0.8)
+
+    def test_dslr_motion_cards_dof_blur_and_change_upgrades(self):
+        from unittest import mock
+        import cv2
+        # 1) Camera angles & style="dslr" defaults / backward compatibility
+        self.assertIn("OTS_BACK_OF_HEAD", render_geo.VALID_CAMERA_ANGLES)
+        self.assertIn("CUTAWAY_CROSS_SECTION", render_geo.VALID_CAMERA_ANGLES)
+        self.assertIn("dslr", render_geo.VALID_STYLES)
+        for st in ("dslr", "ink", "style1", "style3"):
+            bp_st = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 2.0},
+                "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map", "style": st}],
+            }
+            self.assertEqual(render_geo.validate_blueprint(bp_st), [], f"style={st} rejected")
+        bp_default_style = {
+            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 2.0},
+            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map"}],
+        }
+        self.assertEqual(render_geo.validate_blueprint(bp_default_style), [])
+        bp_bad_style = {
+            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 2.0},
+            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map", "style": "watercolor"}],
+        }
+        self.assertTrue(any("invalid style" in e.lower() for e in render_geo.validate_blueprint(bp_bad_style)))
+
+        # 2) Kinetic 0-3s cold open check on Shorts
+        static_short = {
+            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+            "scenes": [
+                {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png"},
+                {"id": "s1", "start": 2.0, "end": 5.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+                {"id": "s2", "start": 5.0, "end": 8.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+            ],
+        }
+        self.assertTrue(any("kinetic cold open" in e.lower() for e in render_geo.validate_blueprint(static_short)))
+
+        # Allow ai_loop, camera.keys (incl. punch-in-and-out 1.0->1.4->1.0), cards, fx, or stat_card
+        for opener in (
+            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.0}, {"t": 1.0, "zoom": 1.4}, {"t": 2.0, "zoom": 1.0}]}},
+            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.1, "focus_target": "a:head"}, {"t": 2.0, "zoom": 1.1, "focus_target": "b:center"}]}},
+            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "cards": [{"kind": "price_tag", "price": "$5B", "at": 0.0, "dur": 1.5}]},
+            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "fx": [{"kind": "pointer_label", "text": "KEY", "start": 0.0, "end": 1.5}]},
+            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "stat_card": {"value": "$5B", "label": "DEAL", "anchor": "top-right"}},
+        ):
+            bp_ok = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+                "scenes": [
+                    opener,
+                    {"id": "s1", "start": 2.0, "end": 5.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+                    {"id": "s2", "start": 5.0, "end": 8.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+                ],
+            }
+            self.assertEqual(render_geo.validate_blueprint(bp_ok), [], f"opener rejected: {opener}")
+
+        # 3) Raised ai_loop floor: >= 2 for Shorts (<=65s), >= max(2, runtime_s // 60) for Long-Form (>65s)
+        short_one_loop = {
+            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 45.0},
+            "scenes": [
+                {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+            ],
+        }
+        self.assertTrue(any("need >= 2" in e for e in render_geo.validate_blueprint(short_one_loop)))
+
+        long_180_two = {
+            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 180.0},
+            "scenes": [
+                {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+                {"id": "l2", "start": 3.0, "end": 6.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+            ],
+        }
+        self.assertTrue(any("need >= 3" in e for e in render_geo.validate_blueprint(long_180_two)))
+        long_180_three = dict(long_180_two, scenes=long_180_two["scenes"] + [
+            {"id": "l3", "start": 6.0, "end": 9.0, "type": "ai_loop", "clip_path": "l3.mp4"},
+        ])
+        self.assertEqual(render_geo.validate_blueprint(long_180_three), [])
+
+        # 4) plate_blur: "auto" (sigma=4.8 vs 0.0) & edge-case values
+        rng_img = np.zeros((128, 128, 3), dtype=np.uint8)
+        rng_img[:, 64:] = 255
+        expected_48 = cv2.GaussianBlur(rng_img, (0, 0), sigmaX=4.8, sigmaY=4.8)
+        self.assertTrue(np.array_equal(
+            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "auto"}, [{"leader": "envoy"}]),
+            expected_48,
+        ))
+        self.assertTrue(np.array_equal(
+            procedural_fx.apply_subject_dof_blur(rng_img, {}, [{"leader": "envoy"}]),
+            expected_48,
+        ))
+        self.assertTrue(np.array_equal(
+            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "auto"}, []),
+            rng_img,
+        ))
+        for off_val in ("none", "NONE", " off ", "off", "", None, False, True, 0, "0", -2.5, "-4.0", float("nan")):
+            res = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": off_val}, [{"leader": "envoy"}])
+            self.assertTrue(np.array_equal(res, rng_img), f"plate_blur={off_val!r} should leave plate sharp")
+        num_str_blur = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "2.5"}, [])
+        self.assertTrue(np.array_equal(num_str_blur, cv2.GaussianBlur(rng_img, (0, 0), sigmaX=2.5, sigmaY=2.5)))
+
+        # Verify omitted plate_blur triggers auto-DoF inside render_geo._render_scene_rgb
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            plate_p = td / "sharp_plate.png"
+            arr_p = np.zeros((360, 640, 3), dtype=np.uint8)
+            arr_p[:, 320:] = 240
+            Image.fromarray(arr_p).save(plate_p)
+            cut_p = td / "tiny.png"
+            Image.new("RGBA", (20, 20), (255, 0, 0, 255)).save(cut_p)
+            font_path = render_geo._find_font_path()
+            rgb_sharp = render_geo._render_scene_rgb(
+                {"id": "s_sharp", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "plate": str(plate_p), "actors": []},
+                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
+            )
+            rgb_auto = render_geo._render_scene_rgb(
+                {"id": "s_blur", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "plate": str(plate_p),
+                 "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.1, "y": 0.9, "height_frac": 0.1}]},
+                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
+            )
+            # Edge at x=320 must stay sharp when actors=[] and blur when actor is present
+            self.assertEqual(int(rgb_sharp[50, 319, 0]), 0)
+            self.assertEqual(int(rgb_sharp[50, 320, 0]), 240)
+            self.assertGreater(int(rgb_auto[50, 319, 0]), 20)
+            self.assertLess(int(rgb_auto[50, 320, 0]), 220)
+
+            # 5) motion_cards rendering inside render_geo._render_scene_rgb at 1080x1920 & 1920x1080 ("kind" & "type")
+            card_specs = [
+                ("doc_card", {"title": "CONTRACT", "lines": ["S-400 DELIVERY", "PAUSED"], "at": 0.0, "dur": 2.0}),
+                ("price_tag", {"price": "$5.4B", "new_price": "$0", "label": "DEAL", "at": 0.0, "dur": 2.0}),
+                ("flip_counter", {"from": 100, "to": 540, "prefix": "$", "suffix": "M", "label": "LOSS", "at": 0.0, "dur": 1.5}),
+                ("calendar_flip", {"top": "2025", "day": "14", "month": "MAY", "at": 0.0, "dur": 2.0}),
+                ("calendar_grid", {"month": "MAY 2025", "highlights": [5, 12], "strikes": [19], "at": 0.0, "dur": 2.0}),
+                ("phone_ui", {"header": "ALERT", "balance": {"label": "COST", "from_val": 0, "to_val": 41, "prefix": "$", "suffix": "B"}, "messages": ["Frozen"], "at": 0.0, "dur": 2.0}),
+                ("vs_split", {"left": {"label": "PLAN A", "value": "100"}, "right": {"label": "PLAN B", "value": "0"}, "at": 0.0, "dur": 2.0}),
+                ("ink_markup", {"shape": "circle", "at": 0.0, "dur": 2.0}),
+            ]
+            for (W, H) in ((1080, 1920), (1920, 1080)):
+                sub_safe_y = int(H * (0.76 if H > W else 0.88))
+                base_bg = render_geo._render_scene_rgb(
+                    {"id": "bg", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr"},
+                    0.6, W, H, 30, font_path, {}, {}, {}, None,
+                )
+                for cname, cbody in card_specs:
+                    for keyname in ("kind", "type"):
+                        c = dict(cbody)
+                        c[keyname] = cname
+                        fr = render_geo._render_scene_rgb(
+                            {"id": "mc", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [c]},
+                            0.6, W, H, 30, font_path, {}, {}, {}, None,
+                        )
+                        diff = np.any(fr != base_bg, axis=2)
+                        self.assertGreater(int(diff.sum()), 500, f"{W}x{H} {keyname}={cname} rendered empty")
+                        ys, xs = np.where(diff)
+                        self.assertGreater(int(ys.min()), 0, f"{W}x{H} {keyname}={cname} clipped top")
+                        self.assertLess(int(ys.max()), sub_safe_y, f"{W}x{H} {keyname}={cname} entered subtitle zone ({ys.max()}>={sub_safe_y})")
+                        self.assertGreater(int(xs.min()), 0, f"{W}x{H} {keyname}={cname} clipped left")
+                        self.assertLess(int(xs.max()), W - 1, f"{W}x{H} {keyname}={cname} clipped right")
+
+            # Direct motion_cards.draw_motion_card works with "type" alias too
+            direct_canvas = np.full((360, 640, 3), 25, dtype=np.uint8)
+            render_geo.motion_cards.draw_motion_card(
+                direct_canvas, {"type": "price_tag", "price": "$5B", "at": 0.0, "dur": 2.0},
+                0.5, font_path, {}, {}, {}, (1.0, 0.5, 0.5), 640, 360,
+            )
+            self.assertGreater(int(np.any(direct_canvas != 25, axis=2).sum()), 200)
+
+            # Explicit error if scene defines cards while motion_cards is unavailable
+            with mock.patch.object(render_geo, "motion_cards", None):
+                errs_no_mc = render_geo.validate_blueprint({
+                    "meta": {"size": [640, 360], "fps": 15, "runtime_s": 2.0},
+                    "scenes": [{"id": "c1", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_card"}]}],
+                })
+                self.assertTrue(any("motion_cards" in e for e in errs_no_mc))
+                with self.assertRaises(RuntimeError):
+                    render_geo._render_scene_rgb(
+                        {"id": "c1", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_card"}]},
+                        0.5, 640, 360, 15, font_path, {}, {}, {}, None,
+                    )
+
+            # dslr map & article render cleanly with dark editorial palette
+            dslr_map = render_geo.map_engine.render_map_frame(640, 360, [66, 22, 84, 38], highlights={"IND": "#F59E0B"}, style="dslr")
+            self.assertEqual(dslr_map.shape, (360, 640, 3))
+            dslr_shot = td / "shot.png"
+            Image.new("RGB", (800, 500), (245, 245, 245)).save(dslr_shot)
+            dslr_art = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(dslr_shot), progress=0.5, style="dslr")
+            self.assertEqual(tuple(int(x) for x in dslr_art[1, 1]), (18, 24, 36))
 
 
 if __name__ == "__main__":

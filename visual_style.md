@@ -1,11 +1,8 @@
 # Channel 2 Visual & Motion Engine (`visual_style.md`)
 
-> **Visual Identity:** **Colored 2D Ink Explainer** — crisp Ink-Explainer clarity upgraded with **rich vibrant colors** (bold `#111111` ink outlines + flat-plus-one-shadow color fills — NEVER plain black-and-white stickmen) fused with **kinetic `2.0s` cuts / `4.0s` active camera holds**, **camera-angle variety**, **smooth transitions & diegetic FX**, **mandatory `3s` `360p` `ai_loop` clips**, **real Playwright-captured article screenshots (`<= 20.0s` total)**, and **offline India-accurate colored vector maps (routes & locations only)**.
+> **Visual Identity:** **Pure Photorealistic DSLR Documentary** (`style="dslr"` default — zero pasted 2D cartoon cutouts on DSLR plates, high-budget 24–35mm real-world photography + physical visual gags) fused with **kinetic `0–3s` cold opens & `2.0s` cuts / `4.0s` active camera holds**, **aggressive `focus_target` (`1.0–3.2x`) camera choreography & angle variety**, **diegetic `motion_cards.py` UI**, **smooth transitions & diegetic FX**, **mandatory `3s` `360p` `Omni 1.2 Flash` `ai_loop` clips (`>= 2` Shorts / `>= max(2, runtime_s // 60)` Long-Form)**, **real Playwright-captured article screenshots (`<= 20.0s` total)**, and **offline India-accurate vector maps (routes & locations only)**.
 >
 > Defer policy/voice rules to [`GEMINI.md`](GEMINI.md) and [`voice_style.md`](voice_style.md).
-
----
-
 
 ---
 
@@ -16,7 +13,7 @@ Channel 2 uses **Pure Photorealistic DSLR Documentary photography** (`style="dsl
 - **Auto Shallow-DoF Bokeh (`plate_blur: "auto"`):** Sharp (`sigma = 0.0`) when `actors: []`; automatic DSLR shallow-DoF blur (`sigma = 4.8px`) whenever foreground subjects/elements are composited.
 - **0:00-0:03 Kinetic Cold Open:** Frame 0 starts mid-action at `0.00s` (3s hero clip, immediate camera punch-in `1.0->1.35x` within `0.0-0.5s`, or `0.25-0.50s` micro-beats + Frame-0 impact SFX).
 - **Aggressive Camera Choreography (`focus_target` `1.0-3.2x`):** Mix `TOP_DOWN`, `OTS_BACK_OF_HEAD`, `CUTAWAY_CROSS_SECTION`, `low_angle`, `high_angle`, `side_profile`, and `split_screen`. Never hold a plate flat at `1.0x`.
-- **Diegetic In-World UI (`scene["cards"]` via `engine/motion_cards.py`):** Use `doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `calendar_grid`, `phone_ui`, and `pointer_label` (max 1 text overlay per scene, above subtitle safe zone).
+- **Diegetic In-World UI (`scene["cards"]` via `engine/motion_cards.py`):** Use `doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `calendar_grid`, `phone_ui`, `vs_split`, `ink_markup`, and `comic_bubble` (max 1 text overlay per scene, above subtitle safe zone; `pointer_label` lives in `fx[]` via `cinematic_fx.py`).
 
 ### Photorealistic DSLR Prompt Templates (Google Flow)
 - **Standard / Establishing Geopolitics Scene:** `Photorealistic DSLR wide-angle photograph of [exact real-world diplomatic/military setting, hardware, lighting], 24mm lens, crisp natural/cinematic directional light, unobstructed foreground plane, straight horizon, deep focus, zero text overlays, 8k documentary detail, [9:16 OR 16:9].`
@@ -26,7 +23,7 @@ Channel 2 uses **Pure Photorealistic DSLR Documentary photography** (`style="dsl
 - **`CUTAWAY_CROSS_SECTION` Architectural / Infrastructure Cutaway:** `Photorealistic DSLR architectural cross-section cutaway photograph slicing cleanly vertically through [underground bunker / pipeline / naval hull / radar dome] revealing interior mechanics, crisp lighting, zero text, 8k detail, [9:16 OR 16:9].`
 - **`X_LATERAL` / `Z_PERSPECTIVE` Motion Plates:** Strictly 90-degree broadside (`X_LATERAL`) or one-point vanishing-point (`Z_PERSPECTIVE`) DSLR framing for convoys, runways, and shipping lanes.
 
-## 1. Legacy Ink Reference (Superseded by Section 0 Pure DSLR) (`style="ink"` Default)
+## 1. Legacy Ink Reference (Superseded by Section 0 Pure DSLR — Backward-Compatible Only)
 - **Linework & Color:** Uniform crisp `#111111` ink outlines with **vibrant, curated flat-plus-one-shadow colors** (navy, saffron/amber `#f59e0b`, crimson `#ef4444`, teal `#0ea5e9`, warm cream `#fdfae7`, olive/slate). *(Translate colors into natural words inside Google Flow prompts — never paste raw `#HEX` strings or bracketed `[LEFT_OPEN]`/`[RIGHT_OPEN]` tags into Flow prompt text.)*
 - **Full Colored Story Scenes + Real Article Screenshots + Offline Maps:**
   - **60-65%+ Unified Full-Frame Editorial Visual Gags (HARD RULE):** Target **60-65%+** of all scenes as **unified full-frame story-object plates (`actors: []`)**, maps, mobile-zoomed article receipts, or `ai_loop` motion clips — where the entire frame is one cohesive editorial visual (e.g., an S-400 launcher wearing a `"FOR SALE"` tag, a treaty blueprint locked with a red wax padlock, an F-35 hangar slot stamped `REMOVED`). Cap pasted cutout-actor scenes (`actors` non-empty) at **`<= 40%`** (`<= 20%` narrator + `<= 20%` episode cast reactions/speaking cameos).
@@ -53,7 +50,7 @@ Never leave a dead static drawing sitting on screen.
 | **Standard Cut** | **`<= 2.0s` (Mandatory)** | Clean cut, new camera angle, new pose, or new visual beat every `<= 2.0s`. |
 | **Active-Motion Hold** | **`2.0s – 4.0s` (Hard Cap)** | Allowed **ONLY** when visibly animated throughout via `camera.keys[]` (`zoom`/`pan`/`focus_target`), `pose_cycle` swaps, `speaking_windows`, `path_move`, diegetic `fx[]`, or `stat_card` reveals. |
 | **Map / Article Hold** | **`<= 6.0s` (Hard Cap)** | Split longer map/article explanations into tighter zoom beats or cuts; total combined `article` time **`<= 20.0s`** across the whole video. |
-| **Mandatory `ai_loop` Floor** | **`>= 1` Short / `>= 2` Long** | Every episode (`>= 30s`) MUST include `3s` `360p` `1 take` `Omni 1.2 Flash` `ai_loop` clips (enforced in `render_geo.py --validate-only`). |
+| **Mandatory `ai_loop` Floor** | **`>= 2` Short / `>= 1/min` Long** | Every episode (`>= 30s`) MUST include `3s` `360p` `1 take` `Omni 1.2 Flash` `ai_loop` clips (`>= 2` Shorts `<= 65s`, `>= max(2, int(runtime_s // 60))` Long-Form `> 65s`, enforced in `render_geo.py --validate-only`). |
 | **Plate Budget & Reuse Cap** | **2× Short / 3× Long** | Target `~10–14+` unique plates per 60s Short and `~8–10` per non-map/article/connector minute in long-form (`lint_script.py` prints exact target). Counts both normal scenes and `split.left/right.plate`; zero back-to-back identical `(plate, camera_angle)`; max 1 blank-grid cutout per episode. |
 
 ### Camera Choreography & Angle Variety
@@ -95,7 +92,7 @@ Pair crisp hard cuts with kinetic transitions so 2-second pacing feels smooth, n
 - **Card Anchor Rule:** **NEVER** place a text box, badge, or stat card in the **center** covering the hero subject. Anchor callouts/stat cards strictly **`top-right`** or **`bottom-right`** above the subtitle safe zone.
 - **NO Cheap Repeated Stamps:** Keep on-screen graphics clean, minimal, and story-driven — no slapped-on rubber stamps.
 - **Voice-Switch `pose_cycle`:** On `[VOICE: <role>]` switches or skeptic questions, cycle **2–4 Pose-0-locked colored ink poses** in-place (`interval_s: 0.40–0.50`) with a crisp `0.10s` `±5%` squash-pop.
-- **Mandatory `3s` `ai_loop` (`360p`, `1 take`, `Omni 1.2 Flash`):** Required **`>= 1`** per Short (`<= 65s`) and **`>= 2`** per long-form (`> 65s`) for complex hero actions or living ambient loops. **HARD BAN:** zero real-world news/official leader video/audio clips (`type: "clip"` disabled), zero lower-third source credits, zero living-leader deepfake speech.
+- **Mandatory `3s` `ai_loop` (`360p`, `1 take`, `Omni 1.2 Flash`):** Required **`>= 2`** per Short (`<= 65s`) and **`>= max(2, int(runtime_s // 60))`** per long-form (`> 65s`) for complex hero actions or living ambient loops. **HARD BAN:** zero real-world news/official leader video/audio clips (`type: "clip"` disabled), zero lower-third source credits, zero living-leader deepfake speech.
 - **Subtitle Safe Zone:** Keep HUDs/cards above `y = 0.80` (`16:9`) and `y = 0.68` (`9:16`). Subtitles sit at `y = 0.88` (`16:9`) / `y = 0.76` (`9:16`) — bold white with thick dark stroke, **`#FFD166` active spoken word** (`[HOST]`) and **`#7DD3FC` soft cyan** (`[VOICE:]` cameo).
 - **Gear-Matched Gag Density:** Gear 1 (playful ink gags) → Gear 2 (dry irony + occasional sweat-drop) → Gear 3 (crisp maps/charts/arrows) → Gear 4 (**ZERO** goofy bubbles/gags/meme SFX).
 

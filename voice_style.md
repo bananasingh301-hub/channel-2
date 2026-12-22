@@ -12,7 +12,7 @@
 | :--- | :--- |
 | **Perspective** | **India-first analytical lens** — why this matters for India's economy, energy, rupee, trade, borders, security, or diplomacy. Always **fair, factual, balanced, never toxic**. Maps always keep Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`. |
 | **Sarcasm Edge** | **Level 3** — simple, clean, deadpan sting aimed *up* at hypocrisy, boasts, U-turns, excuses, and repeated bad playbooks. Never mean, never angry, never gloating, never punching down at ordinary people, nationalities, or victims. |
-| **Gag Style** | **Mixed** — dry editorial visual gags (calendars, charts betraying speeches, empty chairs) **+** expressive colored 2D ink reaction gags (sweat-drops, shocked poses, tiny visual metaphors). Dialed down on wars/casualties/tragedies. |
+| **Gag Style** | **Mixed** — dry physical/editorial DSLR visual gags (auction tags on launchers, padlocked dossiers, calendars, charts betraying speeches, empty chairs) **+** subtle diegetic reaction cards/FX (`motion_cards.py` / `cinematic_fx.py`). Dialed down on wars/casualties/tragedies. |
 | **Closing Style** | **Paradox + Direct Debate Question** — land 1 crisp memorable paradox (tied back to the opening hook), then immediately ask 1 fair question viewers will want to argue in the comments. |
 | **Flexibility Rule** | **No forced checklists.** Precedents, parallels, frameworks, and gags are added whenever they genuinely fit — never crammed in artificially. |
 
@@ -103,13 +103,13 @@ This is what makes every script feel like **one unbroken, pull-you-forward chain
 - **`RULEBOOK`** — Crisp index card flipping open when introducing a named theory/framework (e.g., *Triffin Dilemma*, *Cobra Effect*).
 - **`PLAIN ENGLISH:`** — Blunt 1-line translation card after stiff diplomatic PR phrasing (*"unintended incident"* → *"a mistake, not an order"*).
 - **Quote vs. Calendar** — Old boast card on the left, today's reality card on the right, subtle calendar-tick SFX between them.
-- **Colored 2D Ink Gags** — Occasional sweat-drops, shocked reactions, or tiny visual metaphors alongside clean editorial graphics.
+- **Physical & Diegetic Visual Gags** — concrete real-world DSLR visual metaphors (auction tags, padlocks, empty chairs) plus diegetic `motion_cards.py` cards (`doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `phone_ui`).
 
 ---
 
 ## 6. Optional Cameo Voice System (Multi-Voice Expressiveness)
 
-> **Default `[HOST]` Voice (Smooth, Never Coarse):** Use **`Orus`** (warm, composed) or **`Kore`** / **`Zephyr`** (clean, crisp conversational delivery). Do **not** use gravelly/coarse voices like `Charon` as the default `[HOST]`.
+> **Default `[HOST]` Voice (Smooth, Never Coarse):** Use **`Orus`** (warm, composed documentary) or **`Puck`** / **`Kore`** (crisp, punchy Shorts storyteller). Do **not** use gravelly/coarse voices like `Charon` as the default `[HOST]` (reserve `Charon` strictly for brief angry/authoritative cameo reactions).
 
 Use **1 main conversational English host (`[HOST]`)** plus **optional short cameo voices (`[VOICE: <role> — <tone>]`)** (e.g., `Charon`, `Fenrir`, `Kore`, `Aoede` stitched at `-15.0 LUFS`/chunk via `tools/merge_vo.py`) to signal real production effort, trigger audio resets, and sharpen dry comedy:
 

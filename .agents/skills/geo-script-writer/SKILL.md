@@ -8,7 +8,7 @@ Defer rules to `GEMINI.md` and conversational style to `voice_style.md`.
 
 ## Output Files
 - `projects/<slug>/script.txt` — Fact-accurate master script with inline visual tags:
-  - `[STYLE: ink]` (default Colored 2D Ink) or `[STYLE: style3]` (high-contrast dramatic ink on crisis/war/verdict plate-only, map, article, or connector beats — **ALWAYS reset `[STYLE: ink]` immediately before any `[VOICE:]` cameo or `[CAST:]` cue** so `ink`-only cutouts never land in a `style3` scene)
+  - `[STYLE: dslr]` (default Pure Photorealistic DSLR — zero 2D cartoon cutouts on DSLR plates). Legacy `[STYLE: ink]` / `[STYLE: style3]` remain backward-compatible only when explicitly requested (if used, reset `[STYLE: ink]` before any legacy `[VOICE:]`/`[CAST:]` cue).
   - `[MAP: bbox=... | highlight=IND:#F59E0B,USA:#3B82F6 | pin=New Delhi]` *(use maps strictly for routes or locations/geography — never filler)*
   - `[ARTICLE: Source | Date | Headline | Highlight phrase]` *(keep total combined Playwright article screen time `<= 20.0s` across the whole video)*
   - `[HOST]` — Main conversational English narrator (carries all facts & analysis).
@@ -18,7 +18,7 @@ Defer rules to `GEMINI.md` and conversational style to `voice_style.md`.
 - `projects/<slug>/pinned_comment.txt` — 1 sharp, neutral analytical question for viewers.
 
 ## Writing Rules
-- **Match `voice_style.md` & its Golden Reference Script (Section 8):** *"The Calm Archivist with a Dry Smirk"* — India-first analytical lens (fair, factual, never toxic), Level-3 deadpan sarcasm aimed up at hypocrisy/boasts/U-turns, mixed editorial + colored 2D ink reaction gags (use `[VISUAL GAG: ...]` tags).
+- **Match `voice_style.md` & its Golden Reference Script (Section 8):** *"The Calm Archivist with a Dry Smirk"* — India-first analytical lens (fair, factual, never toxic), Level-3 deadpan sarcasm aimed up at hypocrisy/boasts/U-turns, dry physical/editorial DSLR visual gags & diegetic cards (use `[VISUAL GAG: ...]` tags).
 - **3-Pass Backward Workflow:** (1) *Architect* final Macro-Payoff + mini-payoffs + loop map first → (2) *Writer* continuous `BUT / THEREFORE` flow (zero `"and then"` lists) → (3) *Retention* pass adding delayed-payoff bookmarks, breadcrumbs every 60–90s, **10-second re-hooks** after mini-payoffs, opening-to-closing callback, and audio-drop pauses.
 - **Anti-Fact-Dump Rule ("Voice Tells Story, Screen Shows Spreadsheet"):** **Max 1 number (or date) per spoken sentence.** Keep exact calendar dates, city lists, and multi-stat breakdowns on `[ARTICLE:]` / stat cards — never cram them into one spoken breath. Use everyday words, not wire-ticker phrasing. Every line must pass the **One-Listen Test**.
 - **Open-Loop Integrity:** **NEVER** ask a question and ignore it sideways, and avoid answering the main hook question immediately in the next sentence — bookmark it clearly and pay it off after building the proof.
@@ -29,8 +29,8 @@ Defer rules to `GEMINI.md` and conversational style to `voice_style.md`.
 - Start directly in the story — no greetings, no early promos, no `"Imagine..."` clichés.
 - Pair big numbers and acronyms with plain everyday meaning.
 - Steel-man the opposing side and disclose pending caveats. No stereotyping, gloating, conspiracy leaps, or partisan adjective stacking.
-- Add `[CAST: narrator:explaining]` or `[CAST: <per_video_char_id>:pointing]` cues for colored 2D ink cutouts.
-- **Voiceover + Optional Cameos — HARD BAN:** **NO `[CLIP:]` cues**, **NO real-world news or official leader video/audio clips**, **NO lower-third source credit bars**, **ZERO deepfake AI leader speech** (cameo `[VOICE:]` tags only for generic archetypes/skeptic, 2–12 words, skip goofy cameos on Gear 4 tragedies). *(Stylized Colored 2D Ink illustrations/cutouts of real politicians/leaders ARE allowed whenever they fit the script.)*
+- Use `[VISUAL GAG: ...]` cues for concrete physical DSLR visual metaphors on default `style="dslr"` episodes. *(Legacy `[CAST: narrator:explaining]` / `[CAST: <id>:pointing]` cues apply only to explicitly `style="ink"` episodes.)*
+- **Voiceover + Optional Cameos — HARD BAN:** **NO `[CLIP:]` cues**, **NO real-world news or official leader video/audio clips**, **NO lower-third source credit bars**, **ZERO deepfake AI leader speech** (cameo `[VOICE:]` tags only for generic archetypes/skeptic, 2–12 words, skip goofy cameos on Gear 4 tragedies). *(Stylized 2D ink cutouts apply only to legacy `style="ink"` episodes — never mix them onto default `style="dslr"` plates.)*
 - Keep exact dates, dollar/rupee figures, percentages, and acronyms inside `script.txt`.
 - Zero sensational rumors, zero copied phrasing from competitor transcripts.
 

@@ -41,6 +41,15 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_IND_10M = ROOT / "data" / "world_countries_ind_10m.geojson"
 
 THEMES = {
+    "dslr": {
+        "ocean": (20, 32, 48),
+        "grid": (38, 54, 74),
+        "land": (46, 56, 68),
+        "border": (110, 128, 148),
+        "coast": (150, 172, 196),
+        "label": (245, 248, 252),
+        "label_stroke": (10, 14, 20),
+    },
     "ink": {
         "ocean": (219, 234, 246),
         "grid": (190, 212, 228),

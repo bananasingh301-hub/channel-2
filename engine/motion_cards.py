@@ -265,7 +265,7 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
         return
 
     portrait = H > W
-    pw = max(210, int(round(W * float(card.get("width_frac", 0.56 if portrait else 0.26)))))
+    pw = max(210, int(round(W * float(card.get("width_frac", 0.56 if portrait else 0.21)))))
     ph = int(round(pw * 1.65))
     margin = 16
     im = Image.new("RGBA", (pw + margin * 2, ph + margin * 2), (0, 0, 0, 0))
@@ -295,7 +295,7 @@ def _draw_phone_ui(canvas, card, local_t, font_path, W, H):
 
     cur_y = hdr_y + int(hdr_px * 2.25)
 
-    # Optional rolling balance odometer with vertical motion blur + popping green pill (curiousmotionz banking UI)
+    # Optional rolling balance odometer with vertical motion blur + popping green pill (clean banking UI)
     bal = card.get("balance")
     if isinstance(bal, dict):
         b_lbl = str(bal.get("label") or "BALANCE").upper()
@@ -1034,7 +1034,7 @@ def _draw_ink_markup(canvas, card, local_t, font_path, W, H):
 
 def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
     """Dispatch a single scene.cards[] entry."""
-    kind = card.get("kind")
+    kind = card.get("kind") or card.get("type")
     if kind == "doc_card":
         _draw_doc_card(canvas, card, local_t, font_path, W, H)
     elif kind == "phone_ui":
@@ -1786,7 +1786,7 @@ def derive_card_events(bp: dict) -> list[dict]:
                 if not isinstance(c, dict):
                     continue
                 cat = float(c.get("at", 0.0))
-                ckind = c.get("kind", "doc_card")
+                ckind = c.get("kind") or c.get("type") or "doc_card"
                 ref = c.get("id") or f"{p_sid}_{ckind}_{ci}"
                 events.append({"t": round(v0 + cat, 3), "type": "prop_react", "ref": ref, "intensity": 2, "note": ckind})
                 for ann in (c.get("annotations") or []):

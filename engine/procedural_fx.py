@@ -73,21 +73,29 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
     Override per scene via scene["plate_blur"]: "auto" | 0 | float sigma.
     """
     blur_cfg = scene.get("plate_blur", "auto")
-    if blur_cfg == "auto":
-        has_character = any(
-            isinstance(a, dict)
-            and (
-                a.get("role") in ("character", "character_head")
-                or bool(a.get("leader"))
+    if isinstance(blur_cfg, bool):
+        sigma = 0.0
+    elif isinstance(blur_cfg, str):
+        norm = blur_cfg.strip().lower()
+        if norm == "auto":
+            has_character = any(
+                isinstance(a, dict)
+                and (
+                    a.get("role") in ("character", "character_head")
+                    or bool(a.get("leader"))
+                )
+                for a in (active_actors or [])
             )
-            for a in (active_actors or [])
-        )
-        sigma = 4.8 if has_character else 0.0
-    elif blur_cfg in (None, False, "none", "off", ""):
+            sigma = 4.8 if has_character else 0.0
+        elif norm in ("none", "off", ""):
+            sigma = 0.0
+        else:
+            sigma = max(0.0, float(norm))
+    elif blur_cfg is None:
         sigma = 0.0
     else:
-        sigma = float(blur_cfg or 0.0)
-    if sigma <= 0.1:
+        sigma = max(0.0, float(blur_cfg))
+    if not math.isfinite(sigma) or sigma <= 0.1:
         return plate_rgb
     return cv2.GaussianBlur(plate_rgb, (0, 0), sigmaX=sigma, sigmaY=sigma)
 
