@@ -8,8 +8,9 @@ Architecture:
   - Per-Video Dynamic Cast: episode-specific leaders, diplomats, analysts, and archetypes live
     inside `projects/<slug>/cast/<leader>/<style>/<pose>.png` (NO bloated global cast list).
   - Pixel-Locked Acting Variants (`lock_acting_variant`): when importing any `_talk` or `_blink`
-    cutout with `--base-pose <base.png>`, auto-detects the head column and neck pinch so 100% of
-    body, arms, hands, and side props stay pixel-frozen during lip-sync or blinking.
+    cutout with `--base-pose <base.png>`, auto-detects the head column and neck pinch below the
+    widest head row so 100% of body, arms, raised hands, and side props stay pixel-frozen during
+    lip-sync or blinking (even on scarfed characters or raised-arm poses).
 
 CLI:
   python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "Name" --outfit "..." --appearance "..."
@@ -194,7 +195,7 @@ def resolve_pose_path(
 
 
 def _detect_head_box(base_rgba: np.ndarray) -> tuple[int, int, int, int]:
-    """Detect (y0, cut_y, hx0, hx1) from base_rgba silhouette so raised hands/props outside the head stay frozen."""
+    """Detect (y0, cut_y, hx0, hx1) anchored to torso center so raised arms & scarves never break lip-sync."""
     bh, bw = base_rgba.shape[:2]
     alpha = base_rgba[..., 3] > 40
     ys, xs = np.where(alpha)
@@ -202,39 +203,71 @@ def _detect_head_box(base_rgba: np.ndarray) -> tuple[int, int, int, int]:
         return 0, max(1, int(round(bh * 0.34))), 0, bw
 
     top_y, bot_y = int(ys.min()), int(ys.max())
-    body_h = max(1, bot_y - top_y)
+    full_h = max(1, bot_y - top_y)
 
-    # Locate head horizontal span from the upper head band (4%..20% of body height)
-    hb0 = top_y + int(round(body_h * 0.04))
-    hb1 = min(bot_y + 1, max(hb0 + 2, top_y + int(round(body_h * 0.20))))
-    col_any = alpha[hb0:hb1, :].any(axis=0)
-    if col_any.any():
-        padded = np.concatenate([[0], col_any.astype(np.uint8), [0]])
+    # 1. Anchor horizontal torso center from the lower-mid torso band (42%..68%) so raised arms cannot pull center
+    mid0 = top_y + int(round(full_h * 0.42))
+    mid1 = min(bot_y + 1, max(mid0 + 2, top_y + int(round(full_h * 0.68))))
+    _, mid_xs = np.where(alpha[mid0:mid1, :])
+    cx_body = float(np.median(mid_xs)) if len(mid_xs) > 0 else float(np.median(xs))
+
+    # 2. Restrict initial head search to a centered vertical corridor around cx_body
+    half_corr = max(12.0, bw * 0.32)
+    c_x0 = max(0, int(round(cx_body - half_corr)))
+    c_x1 = min(bw, int(round(cx_body + half_corr)))
+    corr_ys = np.where(alpha[:, c_x0:c_x1].any(axis=1))[0]
+    head_top_y = int(corr_ys.min()) if len(corr_ys) > 0 else top_y
+    eff_h = max(1, bot_y - head_top_y)
+
+    # 3. Scan upper head band (0%..26% below head_top_y) for the widest continuous run near cx_body
+    scan_y1 = min(bot_y, head_top_y + max(4, int(round(eff_h * 0.26))))
+    best_row_y = head_top_y + int(round(eff_h * 0.12))
+    best_run = (c_x0, c_x1)
+    best_w = 0
+    for y in range(head_top_y, scan_y1):
+        row = alpha[y, :]
+        if not row.any():
+            continue
+        padded = np.concatenate([[0], row.astype(np.uint8), [0]])
         diffs = np.diff(padded)
         starts = np.where(diffs == 1)[0]
         ends = np.where(diffs == -1)[0]
-        best_i = int(np.argmax(ends - starts))
-        hx0, hx1 = int(starts[best_i]), int(ends[best_i])
-        pad_x = max(4, int(round((hx1 - hx0) * 0.14)))
-        hx0 = max(0, hx0 - pad_x)
-        hx1 = min(bw, hx1 + pad_x)
-    else:
-        hx0, hx1 = 0, bw
+        for s_x, e_x in zip(starts, ends):
+            w_run = int(e_x - s_x)
+            run_cx = 0.5 * (s_x + e_x)
+            # Ignore detached raised-arm tips far from torso center
+            if abs(run_cx - cx_body) > max(16.0, bw * 0.28):
+                continue
+            if w_run > best_w:
+                best_w = w_run
+                best_row_y = y
+                best_run = (int(s_x), int(e_x))
 
-    # Locate neck pinch (narrowest opaque row inside the head column between 16%..38% of body height)
-    n0 = top_y + int(round(body_h * 0.16))
-    n1 = min(bot_y, max(n0 + 2, top_y + int(round(body_h * 0.38))))
-    row_widths = alpha[n0:n1, hx0:hx1].sum(axis=1)
-    if len(row_widths) > 0 and int(row_widths.max()) > 0:
+    hx0, hx1 = best_run
+    pad_x = max(3, int(round(max(1, hx1 - hx0) * 0.10)))
+    hx0 = max(0, hx0 - pad_x)
+    hx1 = min(bw, hx1 + pad_x)
+
+    # 4. Find neck pinch STRICTLY BELOW the widest head row (so scarves never clamp cut_y above the mouth)
+    min_cut_y = max(
+        best_row_y + max(2, int(round(eff_h * 0.09))),
+        head_top_y + int(round(eff_h * 0.21)),
+    )
+    max_cut_y = min(bot_y, head_top_y + int(round(eff_h * 0.35)))
+    if max_cut_y <= min_cut_y:
+        cut_y = min(bh - 1, max(1, min_cut_y))
+    else:
+        row_widths = alpha[min_cut_y:max_cut_y, hx0:hx1].sum(axis=1)
         nonzero = np.where(row_widths > 0)[0]
-        neck_rel = int(nonzero[int(np.argmin(row_widths[nonzero]))])
-        cut_y = n0 + neck_rel
-    else:
-        cut_y = top_y + int(round(body_h * 0.30))
+        if len(nonzero) > 0:
+            # Prefer narrowest row below jaw; if scarf widens monotonically, argmin lands cleanly right below chin
+            neck_rel = int(nonzero[int(np.argmin(row_widths[nonzero]))])
+            cut_y = min_cut_y + neck_rel
+        else:
+            cut_y = min_cut_y
 
-    cut_y = max(top_y + int(round(body_h * 0.18)), min(top_y + int(round(body_h * 0.36)), cut_y))
     cut_y = max(1, min(bh - 1, cut_y))
-    y0 = max(0, top_y - 6)
+    y0 = max(0, head_top_y - 4)
     return y0, cut_y, hx0, hx1
 
 
@@ -246,8 +279,9 @@ def lock_acting_variant(
     """Freeze 100% of body, arms, and hands from base_rgba onto a _talk/_blink variant.
 
     When `face_cutoff_frac` is None (default), auto-detects the character's head column and
-    neck pinch so raised hands/props stay pixel-frozen without slicing across the chin/neck.
-    Pass an explicit float `face_cutoff_frac` (e.g. 0.36) for a fixed full-width horizontal cutoff.
+    neck pinch below the widest head row so raised hands/props stay pixel-frozen without
+    freezing the mouth on scarfed characters. Pass an explicit float `face_cutoff_frac`
+    (e.g. 0.36) for a fixed full-width horizontal cutoff.
     """
     bh, bw = base_rgba.shape[:2]
     if variant_rgba.shape[:2] != (bh, bw):
