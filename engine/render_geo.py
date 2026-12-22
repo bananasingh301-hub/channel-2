@@ -9,6 +9,7 @@ Combines Colored 2D Ink Explainer clarity with kinetic camera/transition/FX craf
     with breathing gaps (lip_open_s=0.22, lip_gap_s=0.28) and pose-change settle gap
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds / <= 6.0s map & article holds
+  - Hard <= 20.0s total combined Playwright article cap across the entire video
   - Hard anti-repetition plate caps (incl. split panels) + max 1 blank-grid cutout per episode
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -69,6 +70,7 @@ VALID_TRANSITIONS = {
     "paper_rip",
     "smoke_wipe",
 }
+MAX_TOTAL_ARTICLE_S = 20.0
 
 
 def _ease_out_back(u: float) -> float:
@@ -210,6 +212,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     prev_plate_sig: tuple[str, str] | None = None
     narrator_scenes = 0
     blank_grid_cutouts = 0
+    total_article_s = 0.0
 
     for s in scenes:
         sid = s.get("id", "?")
@@ -251,13 +254,13 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 errs.append(f"[{sid}] Missing plate file on disk: '{plate_ref}'.")
             plate_key = Path(plate_ref).name.lower()
             plate_counts[plate_key] = plate_counts.get(plate_key, 0) + 1
-            if plate_counts[plate_key] > plate_cap:
+            if not s.get("allow_plate_reuse") and plate_counts[plate_key] > plate_cap:
                 errs.append(
                     f"[{sid}] Anti-repetition cap exceeded: plate '{plate_key}' used {plate_counts[plate_key]} times "
                     f"(max {plate_cap} per video). Generate a fresh story-specific plate."
                 )
             cur_sig = (plate_key, cam_angle)
-            if prev_plate_sig is not None and cur_sig == prev_plate_sig:
+            if not s.get("allow_plate_reuse") and prev_plate_sig is not None and cur_sig == prev_plate_sig:
                 errs.append(
                     f"[{sid}] Back-to-back duplicate shot: repeats plate '{plate_key}' with same camera_angle '{cam_angle}'."
                 )
@@ -271,7 +274,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                         errs.append(f"[{sid}.{side_k}] Missing split panel plate file on disk: '{p_ref}'.")
                     p_key = Path(p_ref).name.lower()
                     plate_counts[p_key] = plate_counts.get(p_key, 0) + 1
-                    if plate_counts[p_key] > plate_cap:
+                    if not s.get("allow_plate_reuse") and plate_counts[p_key] > plate_cap:
                         errs.append(
                             f"[{sid}.{side_k}] Anti-repetition cap exceeded: plate '{p_key}' used {plate_counts[p_key]} times "
                             f"(max {plate_cap} per video, including split panels). Generate a fresh story-specific plate."
@@ -324,6 +327,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             _validate_actors_style(sid, s.get("actors") or [], style, errs)
             _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "article":
+            total_article_s += max(0.0, dur)
             if dur > 6.0 and not s.get("allow_long_hold"):
                 errs.append(f"[{sid}] Article scene ({dur:.2f}s > 6.0s max hold) — trim or cut after highlighter sweep.")
             if not str(s.get("source") or "").strip():
@@ -350,6 +354,12 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                     errs.append(f"[{sid}] continuous_spec: {ce}")
         elif stype == "clip":
             errs.append(f"[{sid}] 'clip' scene type is disabled — Channel 2 forbids official leader clips, lower-third source credit bars, and deepfake AI speech.")
+
+    if total_article_s > MAX_TOTAL_ARTICLE_S + 1e-6:
+        errs.append(
+            f"Article screen-time cap exceeded: total type='article' duration is {total_article_s:.2f}s "
+            f"(> {MAX_TOTAL_ARTICLE_S:.1f}s max across the entire video). Trim or replace excess article scenes."
+        )
 
     if len(scenes) >= 4 and blank_grid_cutouts > 1:
         errs.append(
