@@ -8,8 +8,8 @@ Architecture:
   - Per-Video Dynamic Cast: episode-specific leaders, diplomats, analysts, and archetypes live
     inside `projects/<slug>/cast/<leader>/<style>/<pose>.png` (NO bloated global cast list).
   - Pixel-Locked Acting Variants (`lock_acting_variant`): when importing any `_talk` or `_blink`
-    cutout with `--base-pose <base.png>`, locks 100% of body/arm/hand pixels below the neck to the
-    exact base pose so hands NEVER twitch or jump during lip-sync or blinking.
+    cutout with `--base-pose <base.png>`, auto-detects the head column and neck pinch so 100% of
+    body, arms, hands, and side props stay pixel-frozen during lip-sync or blinking.
 
 CLI:
   python engine/cast_manager.py --project projects/<slug> register --leader <id> --name "Name" --outfit "..." --appearance "..."
@@ -87,17 +87,17 @@ import chroma  # noqa: E402
 
 STYLE_PREFIXES = {
     "ink": (
-        "Colored 2D ink explainer illustration style, bold crisp uniform #111111 ink outlines, "
+        "Colored 2D ink explainer illustration style, bold crisp uniform black ink outlines, "
         "vibrant rich flat-plus-one-shadow color fills, clean stylized cartoon proportions, "
         "expressive simple dot eyes and clear readable mouth, warm editorial palette"
     ),
     "style1": (
-        "Colored 2D ink explainer illustration style, bold crisp uniform #111111 ink outlines, "
+        "Colored 2D ink explainer illustration style, bold crisp uniform black ink outlines, "
         "vibrant rich flat-plus-one-shadow color fills, clean stylized cartoon proportions, "
         "expressive simple dot eyes and clear readable mouth, warm editorial daylight palette"
     ),
     "style3": (
-        "High-contrast dramatic colored 2D ink explainer illustration style, bold crisp #111111 ink outlines, "
+        "High-contrast dramatic colored 2D ink explainer illustration style, bold crisp black ink outlines, "
         "rich saturated flat-plus-deep-shadow coloring with sharp rim highlight, intense serious expression, "
         "clean stylized cartoon proportions matching the exact same 2D ink world"
     ),
@@ -193,10 +193,61 @@ def resolve_pose_path(
     return None
 
 
-def lock_acting_variant(base_rgba: np.ndarray, variant_rgba: np.ndarray, face_cutoff_frac: float = 0.36) -> np.ndarray:
-    """Freeze 100% of body, arms, and hands below the neck from base_rgba onto a _talk/_blink variant.
+def _detect_head_box(base_rgba: np.ndarray) -> tuple[int, int, int, int]:
+    """Detect (y0, cut_y, hx0, hx1) from base_rgba silhouette so raised hands/props outside the head stay frozen."""
+    bh, bw = base_rgba.shape[:2]
+    alpha = base_rgba[..., 3] > 40
+    ys, xs = np.where(alpha)
+    if len(ys) < 20:
+        return 0, max(1, int(round(bh * 0.34))), 0, bw
 
-    Guarantees ZERO hand or arm movement during lip-sync or blinking even if the image generator shifted fingers.
+    top_y, bot_y = int(ys.min()), int(ys.max())
+    body_h = max(1, bot_y - top_y)
+
+    # Locate head horizontal span from the upper head band (4%..20% of body height)
+    hb0 = top_y + int(round(body_h * 0.04))
+    hb1 = min(bot_y + 1, max(hb0 + 2, top_y + int(round(body_h * 0.20))))
+    col_any = alpha[hb0:hb1, :].any(axis=0)
+    if col_any.any():
+        padded = np.concatenate([[0], col_any.astype(np.uint8), [0]])
+        diffs = np.diff(padded)
+        starts = np.where(diffs == 1)[0]
+        ends = np.where(diffs == -1)[0]
+        best_i = int(np.argmax(ends - starts))
+        hx0, hx1 = int(starts[best_i]), int(ends[best_i])
+        pad_x = max(4, int(round((hx1 - hx0) * 0.14)))
+        hx0 = max(0, hx0 - pad_x)
+        hx1 = min(bw, hx1 + pad_x)
+    else:
+        hx0, hx1 = 0, bw
+
+    # Locate neck pinch (narrowest opaque row inside the head column between 16%..38% of body height)
+    n0 = top_y + int(round(body_h * 0.16))
+    n1 = min(bot_y, max(n0 + 2, top_y + int(round(body_h * 0.38))))
+    row_widths = alpha[n0:n1, hx0:hx1].sum(axis=1)
+    if len(row_widths) > 0 and int(row_widths.max()) > 0:
+        nonzero = np.where(row_widths > 0)[0]
+        neck_rel = int(nonzero[int(np.argmin(row_widths[nonzero]))])
+        cut_y = n0 + neck_rel
+    else:
+        cut_y = top_y + int(round(body_h * 0.30))
+
+    cut_y = max(top_y + int(round(body_h * 0.18)), min(top_y + int(round(body_h * 0.36)), cut_y))
+    cut_y = max(1, min(bh - 1, cut_y))
+    y0 = max(0, top_y - 6)
+    return y0, cut_y, hx0, hx1
+
+
+def lock_acting_variant(
+    base_rgba: np.ndarray,
+    variant_rgba: np.ndarray,
+    face_cutoff_frac: float | None = None,
+) -> np.ndarray:
+    """Freeze 100% of body, arms, and hands from base_rgba onto a _talk/_blink variant.
+
+    When `face_cutoff_frac` is None (default), auto-detects the character's head column and
+    neck pinch so raised hands/props stay pixel-frozen without slicing across the chin/neck.
+    Pass an explicit float `face_cutoff_frac` (e.g. 0.36) for a fixed full-width horizontal cutoff.
     """
     bh, bw = base_rgba.shape[:2]
     if variant_rgba.shape[:2] != (bh, bw):
@@ -206,18 +257,22 @@ def lock_acting_variant(base_rgba: np.ndarray, variant_rgba: np.ndarray, face_cu
         var = variant_rgba.copy()
 
     out = base_rgba.copy()
-    cut_y = max(1, min(bh - 1, int(round(bh * face_cutoff_frac))))
-    # Keep only the head/face band from variant; freeze neck/shoulders/torso/arms/hands strictly from base
-    out[:cut_y, :, :] = var[:cut_y, :, :]
+    if face_cutoff_frac is not None:
+        cut_y = max(1, min(bh - 1, int(round(bh * float(face_cutoff_frac)))))
+        out[:cut_y, :, :] = var[:cut_y, :, :]
+        return out
+
+    y0, cut_y, hx0, hx1 = _detect_head_box(base_rgba)
+    out[y0:cut_y, hx0:hx1, :] = var[y0:cut_y, hx0:hx1, :]
     return out
 
 
 def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, bg: str = "white") -> str:
     style_desc = STYLE_PREFIXES.get(style, STYLE_PREFIXES["ink"])
     bg_desc = (
-        "solid flat pure white (#FFFFFF) background edge to edge, zero scenery, zero shadows, zero text"
+        "solid flat pure white background edge to edge, zero scenery, zero shadows, zero text"
         if bg == "white"
-        else "solid flat uniform neon magenta (#FF00FF) background edge to edge, zero gradients, zero floor shadows, zero text"
+        else "solid flat uniform neon magenta background edge to edge, zero gradients, zero floor shadows, zero text"
     )
     pose_low = pose.lower()
     if pose_low.endswith("_talk") or pose_low == "talk":
@@ -243,7 +298,7 @@ def build_flow_prompt(leader_id: str, leader_cfg: dict, style: str, pose: str, b
     return (
         f"Full-body head-to-toe character cutout of {leader_cfg['display_name']}, "
         f"wearing {leader_cfg['outfit_lock']}. Appearance lock: {leader_cfg['appearance_lock']}. "
-        f"Pose and expression: {pose_desc}. "
+        f"Pose and expression: {pose_desc}. Keep hands cleanly below chin/face level unless the pose explicitly requires it. "
         f"{style_desc}. Centered with generous margin all around (zero cropping of head, hands, or feet), "
         f"{bg_desc}."
     )
@@ -257,6 +312,7 @@ def import_cutout(
     bg: str = "white",
     cast_dir: Path | str | None = None,
     base_pose_path: Path | None = None,
+    face_cutoff_frac: float | None = None,
 ) -> Path:
     lid = leader.lower()
     st = (style or "ink").lower()
@@ -285,7 +341,7 @@ def import_cutout(
                 bp = cand_bp
         if bp is not None and bp.is_file():
             base_arr = np.asarray(Image.open(bp).convert("RGBA"), dtype=np.uint8)
-            rgba = lock_acting_variant(base_arr, rgba)
+            rgba = lock_acting_variant(base_arr, rgba, face_cutoff_frac=face_cutoff_frac)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(rgba, mode="RGBA").save(out_path)
@@ -324,6 +380,7 @@ def main() -> int:
     p_imp.add_argument("--pose", required=True)
     p_imp.add_argument("--bg", default="white", choices=["white", "magenta", "none"])
     p_imp.add_argument("--base-pose", default=None, help="Optional base pose PNG to pixel-lock body/hands for _talk/_blink variants")
+    p_imp.add_argument("--face-cutoff", type=float, default=None, help="Optional fixed vertical cutoff fraction (default: auto-detect head column + neck pinch)")
 
     args = ap.parse_args()
     cdir = resolve_cast_dir(args.cast_dir, args.project) if (args.cast_dir or args.project) else None
@@ -367,7 +424,16 @@ def main() -> int:
         print(json.dumps(out, indent=2))
     elif args.cmd == "import-cutout":
         bp = Path(args.base_pose) if args.base_pose else None
-        out = import_cutout(Path(args.src), args.leader, args.style, args.pose, args.bg, cast_dir=cdir, base_pose_path=bp)
+        out = import_cutout(
+            Path(args.src),
+            args.leader,
+            args.style,
+            args.pose,
+            args.bg,
+            cast_dir=cdir,
+            base_pose_path=bp,
+            face_cutoff_frac=args.face_cutoff,
+        )
         print(f"Imported keyed cutout -> {out}")
     return 0
 
