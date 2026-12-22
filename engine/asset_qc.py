@@ -211,7 +211,7 @@ def build_qc_sheets(blueprint_path: str | None, assets_dir: str, out_dir: str) -
                 if susp:
                     flagged_plates.append({"plate": os.path.basename(pp), "corner_peak": score})
                 _paste_fit(im_plates, pi.convert("RGBA"), (x0 + 6, y0 + 6, x0 + 230, y0 + ph_c - 6))
-                cw_crop, ch_crop = max(40, int(pi.width * 0.14)), max(40, int(pi.height * 0.12))
+                cw_crop, ch_crop = max(40, int(pi.width * 0.20)), max(40, int(pi.height * 0.22))
                 corner = pi.crop((pi.width - cw_crop, pi.height - ch_crop, pi.width, pi.height))
                 _paste_fit(im_plates, corner.convert("RGBA"), (x0 + 236, y0 + 6, x0 + pw_c - 6, y0 + ph_c - 6))
                 outline = (255, 70, 70, 255) if susp else (90, 200, 120, 255)
