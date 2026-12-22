@@ -6,7 +6,12 @@ description: Stages Channel 2 Colored 2D Ink Explainer geo_blueprint.json scenes
 
 Defer rules to `GEMINI.md`, `visual_style.md`, and `docs/SCHEMAS.md`.
 
-0. **60-65%+ Unified Full-Frame Editorial Story-Object Scenes (MANDATORY RATIO — Enforced in `render_geo.py`):**
+0. **Pure Photorealistic DSLR World (`style="dslr"` Default) + 60-65%+ Unified Full-Frame Scenes (Enforced in `render_geo.py`):**
+   - **Pure DSLR Lock (No Style Mixing):** Generate ALL background & hero-object plates as photorealistic 24-35mm DSLR photographs (following `visual_style.md` Section 0 templates: Standard, Physical Visual Gag, `TOP_DOWN`, `OTS_BACK_OF_HEAD`, `CUTAWAY_CROSS_SECTION`, `X_LATERAL`, `Z_PERSPECTIVE`). Do NOT mix 2D cartoon/ink cutouts onto DSLR plates.
+   - **Auto Shallow-DoF Blur (`plate_blur: "auto"`):** Leave `plate_blur: "auto"` on all scenes (0px sharp DSLR when `actors: []`, automatic `sigma = 4.8px` bokeh if a foreground subject is present).
+   - **0:00-0:03 Kinetic Cold Open + `0.25-0.50s` Micro-Beats:** Frame 0 MUST start mid-action at `0.00s` (3s `Omni 1.2 Flash` hero clip, immediate camera punch-in `1.0->1.35x`, or rapid visual/FX sub-beats).
+   - **Aggressive `focus_target` Camera Choreography (`1.0-3.2x`):** Choreograph `camera.keys[]` on every plate; never leave a shot flat at `1.0x`.
+   - **Diegetic World UI (`scene["cards"]`) & Mandatory 3s Hero Clips:** Use `motion_cards.py` cards (`doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `phone_ui`, `pointer_label`) instead of generic black stat boxes, and queue **`>= 2`** 3s `360p` `1 take` `Omni 1.2 Flash` `ai_loop` hero clips per Short (`<= 65s`) and **`>= 1 per minute`** on Long-Form.
    - Design **60-65%+** of all scenes as **unified full-frame Colored 2D Ink visual gags / story-object plates (`actors: []`)**, maps, mobile-zoomed article receipts, or `ai_loop` motion clips — where the entire frame tells the beat as one cohesive illustration (like an S-400 launcher with a `"FOR SALE"` tag, a treaty blueprint locked with a red wax padlock, or an F-35 partner board stamped `REMOVED`).
    - Cap **pasted cutout-actor scenes** (`actors` non-empty, including `split` panels) at **`<= 40%`** of total scenes (`<= 20%` narrator + `<= 20%` episode cast). Only paste a character cutout when a specific leader, skeptic, or narrator is actively speaking or delivering a sharp reaction.
    - **Zero Boring 0-3s Opener:** On Shorts (`<= 65s`), NEVER place the permanent narrator in the opening `0-3s`. Open frame `0.00s` directly on the single strongest unified visual gag or conflict object.

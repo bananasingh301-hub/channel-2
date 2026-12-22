@@ -47,13 +47,21 @@ import cast_manager  # noqa: E402
 import cinematic_fx  # noqa: E402
 import map_engine  # noqa: E402
 import procedural_fx  # noqa: E402
+try:
+    import motion_cards  # noqa: E402
+    import card_3d  # noqa: E402
+    card_3d.install_3d_cards(motion_cards)
+except Exception:
+    motion_cards = None
 
-VALID_STYLES = ("ink", "style1", "style3")
+VALID_STYLES = ("dslr", "ink", "style1", "style3")
 VALID_CAMERA_ANGLES = (
     "eye_level",
     "TOP_DOWN",
     "OTS",
+    "OTS_BACK_OF_HEAD",
     "CUTAWAY",
+    "CUTAWAY_CROSS_SECTION",
     "low_angle",
     "high_angle",
     "side_profile",
@@ -226,7 +234,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         stype = s.get("type", "cutout")
         style = s.get("style", "ink")
         if style not in VALID_STYLES:
-            errs.append(f"[{sid}] Invalid style '{style}' (must be ink, style1, or style3).")
+            errs.append(f"[{sid}] Invalid style '{style}' (must be dslr, ink, style1, or style3).")
 
         tr_out = s.get("transition_out")
         if isinstance(tr_out, dict):
@@ -268,8 +276,20 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         ):
             errs.append(
                 f"[{sid}] Boring Short opener blocked: do not place permanent narrator in the opening 0-3s hook. "
-                "Open frame 0.00s on a concrete unified visual gag/object plate or action beat."
+                "Open frame 0.00s on a concrete unified visual gag/object plate or 3s hero clip."
             )
+        if (runtime_s <= 65.0 or is_portrait_meta) and t0 < 0.25 and stype == "cutout" and not meta.get("allow_static_opener") and (runtime_s >= 5.0 or is_portrait_meta):
+            ckeys = (s.get("camera") or {}).get("keys") or []
+            has_cam_move = len(ckeys) >= 2 and (
+                abs(float(ckeys[-1].get("zoom", 1.0)) - float(ckeys[0].get("zoom", 1.0))) >= 0.04
+                or ckeys[-1].get("focus_target") != ckeys[0].get("focus_target")
+                or ckeys[-1].get("pan") != ckeys[0].get("pan")
+            )
+            if not (has_cam_move or s.get("fx") or s.get("cards") or s.get("stat_card")):
+                errs.append(
+                    f"[{sid}] Kinetic cold open required: Frame 0 (0-3s) must start mid-action "
+                    "(3s ai_loop hero clip, active camera punch/focus_target, diegetic card, or FX)."
+                )
 
         plate_ref = str(s.get("plate") or "").strip()
         cam_angle = str(s.get("camera_angle") or "eye_level").strip().lower()
@@ -308,7 +328,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             prev_plate_sig = None
 
         has_cam = _has_camera_motion(s)
-        has_fx = bool(s.get("fx"))
+        has_fx = bool(s.get("fx")) or bool(s.get("cards"))
 
         if stype == "cutout":
             if not plate_ref:
@@ -387,7 +407,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         )
 
     if runtime_s >= 30.0 and not meta.get("allow_no_ai_loop"):
-        min_ai_loops = 1 if runtime_s <= 65.0 else 2
+        min_ai_loops = 2 if runtime_s <= 65.0 else max(2, int(runtime_s // 60))
         if ai_loop_count < min_ai_loops:
             errs.append(
                 f"Mandatory ai_loop floor not met: found {ai_loop_count} 'ai_loop' scene(s) "
@@ -1098,6 +1118,16 @@ def _render_scene_rgb(
         s_img = Image.fromarray(rgb)
         _draw_stat_card(s_img, scene["stat_card"], lt)
         rgb = np.asarray(s_img, dtype=np.uint8).copy()
+
+    if scene.get("cards") and motion_cards is not None:
+        for _card in scene["cards"]:
+            if isinstance(_card, dict):
+                _c = dict(_card)
+                if "kind" not in _c and "type" in _c:
+                    _c["kind"] = _c["type"]
+                motion_cards.draw_motion_card(
+                    rgb, _c, lt, font_path, {}, {}, {}, (zoom, pan_x, pan_y), W, H
+                )
 
     if scene.get("fx"):
         _dispatch_fx(rgb, scene["fx"], lt, font_path, W, H, stype=stype, actors_pos=actors_pos, cam=(zoom, pan_x, pan_y))

@@ -68,7 +68,7 @@ def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: 
 def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict]) -> np.ndarray:
     """
     Auto Shallow Depth-of-Field Blur:
-      - Character visible in frame (leader or role='character') -> subtle Gaussian blur (sigma=1.5px).
+      - Character visible in frame (leader or role='character') -> shallow-DoF DSLR bokeh blur (sigma=4.8px).
       - No character in frame (establishing, vehicle, map) -> 100% sharp background plate.
     Override per scene via scene["plate_blur"]: "auto" | 0 | float sigma.
     """
@@ -82,7 +82,9 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
             )
             for a in (active_actors or [])
         )
-        sigma = 1.5 if has_character else 0.0
+        sigma = 4.8 if has_character else 0.0
+    elif blur_cfg in (None, False, "none", "off", ""):
+        sigma = 0.0
     else:
         sigma = float(blur_cfg or 0.0)
     if sigma <= 0.1:

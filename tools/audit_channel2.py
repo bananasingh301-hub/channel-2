@@ -73,7 +73,6 @@ for rel_json in (
             FAILS.append(f"[INVALID JSON] {rel_json}: {exc}")
 
 FORBIDDEN_IN_CH2_DOCS = [
-    r"Photorealistic DSLR wide-angle photograph",
     r"4x4 head sheets",
     r"neck_uv collar",
     r"curiousmotions",

@@ -20,6 +20,10 @@
 
 ## 2. Retention & Interconnected Story Architecture (MANDATORY FLOW)
 
+- **Unbroken Clause-Welded Domino Chain (Ported from `change-`):** Weld every story beat directly into the next using forward-pulling connectors (`because`, `so when`, `which is why`, `except`, `as soon as`, `then`, `until`, `yet somehow`) so the viewer never hits a dead full-stop exit. Even after a `[VOICE:]` cameo interrupt, `[HOST]` must grammatically continue the chain.
+- **High-Suspense Contradiction Opener (0-3s) & Seamless Format A Replay Loop:** Open with a complete, high-stakes contradiction (zero leading years/dates, no flat Wikipedia summary). On Format A Shorts, bridge the final spoken line grammatically back into the opening line on replay.
+- **Smooth Host Voice (`Orus` / `Puck` / `Kore`):** Never use gravelly/coarse `Charon` as default `[HOST]`.
+
 This is what makes every script feel like **one unbroken, pull-you-forward chain** instead of choppy paragraphs or textbook slides:
 
 1. **Nested Loops / Delayed Payoff (Zeigarnik Effect):**

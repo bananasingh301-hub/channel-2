@@ -33,3 +33,9 @@ Defer rules to `GEMINI.md` and conversational style to `voice_style.md`.
 - **Voiceover + Optional Cameos — HARD BAN:** **NO `[CLIP:]` cues**, **NO real-world news or official leader video/audio clips**, **NO lower-third source credit bars**, **ZERO deepfake AI leader speech** (cameo `[VOICE:]` tags only for generic archetypes/skeptic, 2–12 words, skip goofy cameos on Gear 4 tragedies). *(Stylized Colored 2D Ink illustrations/cutouts of real politicians/leaders ARE allowed whenever they fit the script.)*
 - Keep exact dates, dollar/rupee figures, percentages, and acronyms inside `script.txt`.
 - Zero sensational rumors, zero copied phrasing from competitor transcripts.
+
+
+## Ported `change-` Retention Upgrades
+- **Clause-Welded Domino Chain:** Weld beats with forward connectors (`because`, `so when`, `except`, `until`, `yet somehow`) — zero choppy standalone periods; continue the exact chain after any `[VOICE:]` cameo.
+- **0-3s High-Suspense Contradiction Hook & Shorts Replay Loop:** Never lead with a date/year; on 9:16 Shorts, bridge the closing line straight back into Frame 0 on replay.
+- **Smooth `[HOST]` Voice:** Default to `Orus` (warm documentary) or `Puck` / `Kore` (crisp Shorts); reserve `Charon` strictly for brief authoritative/angry cameos.

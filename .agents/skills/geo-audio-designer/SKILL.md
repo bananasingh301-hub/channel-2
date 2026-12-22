@@ -11,3 +11,7 @@ Uses `mix_audio.py` and `index_library.py` in `.agents/skills/geo-audio-designer
 - **3-Layer Motion SFX:** Pair major transitions/reveals with low sub-hit + clean air whoosh + crisp tick/paper swipe locked to `words.json` via `tools/anchor_words.py`.
 - Master output: **`-14.0 ± 0.5 LUFS`**, true peak **`<= -1.0 dBTP`** (use `loudnorm TP=-1.5` ceiling).
 - Verify local tracks exist: `python .agents/skills/geo-audio-designer/scripts/mix_audio.py --check-assets`
+
+- **Frame-0 Audio Punch:** Start BGM immediately (`in_fade: 0.0-0.05s`) paired with a crisp impact SFX synced to the `0.00-0.50s` cold-open hit.
+- **Mandatory Silence Drops (`silence_drops`):** Include **1-2 hard `silence_drops` (`0.3-0.8s`)** cutting BGM/ambience cleanly right before the midpoint twist or final punchline.
+- **Dynamic Mood-Matched BGM Switching:** Switch BGM tracks with a `0.30-0.40s` crossfade (or right after a `silence_drops` beat) when the act pivots (**1-2 tracks Shorts, 4-6 tracks Long-Form**).

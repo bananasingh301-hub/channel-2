@@ -6,7 +6,27 @@
 
 ---
 
-## 1. Colored 2D Ink Style Lock (`style="ink"` Default)
+
+---
+
+## 0. Pure Photorealistic DSLR World (`style="dslr"` Default — Ported from `change-`)
+
+Channel 2 uses **Pure Photorealistic DSLR Documentary photography** (`style="dslr"`) — **never** mixing 2D cartoon/ink cutouts onto DSLR backgrounds.
+- **60-65%+ Unified Full-Frame DSLR Shots & Physical Visual Gags (`actors: []`):** Every explanatory beat is a cohesive full-frame DSLR photograph or **3s `360p` `1 take` `Omni 1.2 Flash` hero video clip** (`>= 2` Shorts / `>= 1 per minute` Long-Form). Expressive visual gags are photographed as **real physical objects** (a real yellow auction tag hanging off a real S-400 launcher, a heavy iron padlock resting on a wax-sealed treaty on a mahogany desk, a red `"REMOVED"` stamp on a printed F-35 dossier).
+- **Auto Shallow-DoF Bokeh (`plate_blur: "auto"`):** Sharp (`sigma = 0.0`) when `actors: []`; automatic DSLR shallow-DoF blur (`sigma = 4.8px`) whenever foreground subjects/elements are composited.
+- **0:00-0:03 Kinetic Cold Open:** Frame 0 starts mid-action at `0.00s` (3s hero clip, immediate camera punch-in `1.0->1.35x` within `0.0-0.5s`, or `0.25-0.50s` micro-beats + Frame-0 impact SFX).
+- **Aggressive Camera Choreography (`focus_target` `1.0-3.2x`):** Mix `TOP_DOWN`, `OTS_BACK_OF_HEAD`, `CUTAWAY_CROSS_SECTION`, `low_angle`, `high_angle`, `side_profile`, and `split_screen`. Never hold a plate flat at `1.0x`.
+- **Diegetic In-World UI (`scene["cards"]` via `engine/motion_cards.py`):** Use `doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `calendar_grid`, `phone_ui`, and `pointer_label` (max 1 text overlay per scene, above subtitle safe zone).
+
+### Photorealistic DSLR Prompt Templates (Google Flow)
+- **Standard / Establishing Geopolitics Scene:** `Photorealistic DSLR wide-angle photograph of [exact real-world diplomatic/military setting, hardware, lighting], 24mm lens, crisp natural/cinematic directional light, unobstructed foreground plane, straight horizon, deep focus, zero text overlays, 8k documentary detail, [9:16 OR 16:9].`
+- **Physical Editorial Visual Gag (Hero Object):** `Photorealistic DSLR close-up photograph of [concrete physical metaphor — e.g., real S-400 launcher with a weathered yellow auction tag / mahogany desk with a wax-sealed treaty locked by a heavy iron padlock], 35mm lens, dramatic directional studio/natural light, shallow background depth, crisp tactile texture, 8k detail, [9:16 OR 16:9].`
+- **`TOP_DOWN` / Overhead Briefing / Map Table:** `Photorealistic DSLR strict 90-degree top-down overhead photograph looking straight down at [war room table / port terminal / missile tarmac / dossier], crisp editorial lighting, 8k detail, [9:16 OR 16:9].`
+- **`OTS_BACK_OF_HEAD` Over-the-Shoulder Depth:** `Photorealistic DSLR over-the-shoulder perspective photograph looking past a softly blurred foreground shoulder toward [briefing podium / Kremlin walls / fighter hangar], shallow depth-of-field, 8k detail, [9:16 OR 16:9].`
+- **`CUTAWAY_CROSS_SECTION` Architectural / Infrastructure Cutaway:** `Photorealistic DSLR architectural cross-section cutaway photograph slicing cleanly vertically through [underground bunker / pipeline / naval hull / radar dome] revealing interior mechanics, crisp lighting, zero text, 8k detail, [9:16 OR 16:9].`
+- **`X_LATERAL` / `Z_PERSPECTIVE` Motion Plates:** Strictly 90-degree broadside (`X_LATERAL`) or one-point vanishing-point (`Z_PERSPECTIVE`) DSLR framing for convoys, runways, and shipping lanes.
+
+## 1. Legacy Ink Reference (Superseded by Section 0 Pure DSLR) (`style="ink"` Default)
 - **Linework & Color:** Uniform crisp `#111111` ink outlines with **vibrant, curated flat-plus-one-shadow colors** (navy, saffron/amber `#f59e0b`, crimson `#ef4444`, teal `#0ea5e9`, warm cream `#fdfae7`, olive/slate). *(Translate colors into natural words inside Google Flow prompts — never paste raw `#HEX` strings or bracketed `[LEFT_OPEN]`/`[RIGHT_OPEN]` tags into Flow prompt text.)*
 - **Full Colored Story Scenes + Real Article Screenshots + Offline Maps:**
   - **60-65%+ Unified Full-Frame Editorial Visual Gags (HARD RULE):** Target **60-65%+** of all scenes as **unified full-frame story-object plates (`actors: []`)**, maps, mobile-zoomed article receipts, or `ai_loop` motion clips — where the entire frame is one cohesive editorial visual (e.g., an S-400 launcher wearing a `"FOR SALE"` tag, a treaty blueprint locked with a red wax padlock, an F-35 hangar slot stamped `REMOVED`). Cap pasted cutout-actor scenes (`actors` non-empty) at **`<= 40%`** (`<= 20%` narrator + `<= 20%` episode cast reactions/speaking cameos).
