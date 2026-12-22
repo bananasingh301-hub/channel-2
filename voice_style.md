@@ -105,6 +105,8 @@ This is what makes every script feel like **one unbroken, pull-you-forward chain
 
 ## 6. Optional Cameo Voice System (Multi-Voice Expressiveness)
 
+> **Default `[HOST]` Voice (Smooth, Never Coarse):** Use **`Orus`** (warm, composed) or **`Kore`** / **`Zephyr`** (clean, crisp conversational delivery). Do **not** use gravelly/coarse voices like `Charon` as the default `[HOST]`.
+
 Use **1 main conversational English host (`[HOST]`)** plus **optional short cameo voices (`[VOICE: <role> — <tone>]`)** (e.g., `Charon`, `Fenrir`, `Kore`, `Aoede` stitched at `-15.0 LUFS`/chunk via `tools/merge_vo.py`) to signal real production effort, trigger audio resets, and sharpen dry comedy:
 
 1. **Zero Deepfake / Zero Leader Impersonation:** Cameo voices are **ONLY** for **anonymous/archetypal roles** (*foreign banker, confused investor, bureaucrat, merchant*) or the **viewer's skeptical inner voice**. **NEVER** impersonate or clone real living leaders.

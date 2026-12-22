@@ -212,11 +212,12 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     plate_counts: dict[str, int] = {}
     prev_plate_sig: tuple[str, str] | None = None
     narrator_scenes = 0
+    actor_scenes = 0
     blank_grid_cutouts = 0
     total_article_s = 0.0
     ai_loop_count = 0
 
-    for s in scenes:
+    for s_idx, s in enumerate(scenes):
         sid = s.get("id", "?")
         t0, t1 = float(s.get("start", 0)), float(s.get("end", 0))
         dur = t1 - t0
@@ -248,6 +249,22 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                     break
         if has_narrator:
             narrator_scenes += 1
+        has_any_actor = bool(s.get("actors"))
+        if not has_any_actor and stype == "split":
+            has_any_actor = any(bool((s.get(sk) or {}).get("actors")) for sk in ("left", "right"))
+        if has_any_actor:
+            actor_scenes += 1
+        if (
+            runtime_s <= 65.0
+            and t0 < 2.5
+            and has_narrator
+            and not meta.get("allow_narrator_opener")
+            and (runtime_s >= 5.0 or s_idx == 0)
+        ):
+            errs.append(
+                f"[{sid}] Boring Short opener blocked: do not place permanent narrator in the opening 0-3s hook. "
+                "Open frame 0.00s on a concrete unified visual gag/object plate or action beat."
+            )
 
         plate_ref = str(s.get("plate") or "").strip()
         cam_angle = str(s.get("camera_angle") or "eye_level").strip().lower()
@@ -386,6 +403,15 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 f"Narrator screen-time cap exceeded: narrator appears in {narrator_scenes}/{len(scenes)} scenes "
                 f"({narr_share * 100.0:.1f}% > compulsory 20.0% max, allow <= {max_narr} scenes). "
                 "Replace excess narrator beats with episode characters, fresh story plates, maps, article clippings, or props."
+            )
+    if len(scenes) >= 6 and not meta.get("allow_high_cutout_ratio"):
+        actor_share = actor_scenes / float(len(scenes))
+        max_actor = int(math.floor(len(scenes) * 0.40))
+        if actor_scenes > max_actor:
+            errs.append(
+                f"Unified visual-gag ratio not met: pasted cutout actors appear in {actor_scenes}/{len(scenes)} scenes "
+                f"({actor_share * 100.0:.1f}% > 40.0% max, allow <= {max_actor} scenes). "
+                "Keep 60-65%+ of scenes as unified full-frame story-object plates, maps, zoomed articles, or ai_loops (actors: [])."
             )
     return errs
 

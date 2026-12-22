@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -73,7 +74,17 @@ def capture_article_screenshot(
     highlight_box: list[float] | None = None
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        _exe = next(
+            (x for x in ("/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser") if os.path.exists(x)),
+            None,
+        )
+        try:
+            browser = p.chromium.launch(headless=True)
+        except Exception:
+            launch_kw: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+            if _exe:
+                launch_kw["executable_path"] = _exe
+            browser = p.chromium.launch(**launch_kw)
         try:
             ctx = browser.new_context(
                 viewport={"width": viewport_w, "height": viewport_h},
@@ -175,6 +186,8 @@ def render_article_card(
 ) -> np.ndarray:
     """Composite a REAL Playwright-captured article screenshot onto an editorial backdrop with animated highlight sweep.
 
+    In portrait (9:16, H > W), wide desktop screenshots are tightly cropped around the highlight_box
+    (or headline zone) so the headline fills ~92% of screen width at crisp mobile-readable size.
     Fake text-only rectangular boxes are disabled; screenshot_path must point to a real image file.
     """
     if not screenshot_path or not Path(screenshot_path).is_file():
@@ -184,67 +197,118 @@ def render_article_card(
             f"Got screenshot_path={screenshot_path!r}"
         )
 
-    bg_col = (242, 236, 214) if style == "ink" else ((14, 16, 22) if style == "style3" else (22, 32, 46))
+    is_portrait = H > W
+    # Sleek high-contrast editorial desk backdrop (never empty flat beige on mobile)
+    bg_col = (18, 24, 36) if (is_portrait or style == "style3") else (242, 236, 214)
     accent = (37, 99, 235) if style != "style3" else (220, 38, 38)
-    hl_col = (255, 230, 25, 165)
+    hl_col = (255, 224, 40, 175)
 
     img = Image.new("RGB", (W, H), bg_col)
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # Subtle editorial grid backdrop
-    step = max(48, W // 20)
-    grid_col = (26, 26, 26, 16) if style == "ink" else (255, 255, 255, 12)
+    # Subtle editorial blueprint grid backdrop
+    step = max(48, W // 18)
+    grid_col = (255, 255, 255, 14) if (is_portrait or style == "style3") else (26, 26, 26, 16)
     for gx in range(0, W, step):
         draw.line([(gx, 0), (gx, H)], fill=grid_col, width=1)
     for gy in range(0, H, step):
         draw.line([(0, gy), (W, gy)], fill=grid_col, width=1)
 
-    # Load real webpage screenshot and scale cleanly inside safe margins above subtitles
     shot = Image.open(screenshot_path).convert("RGB")
-    max_w = int(W * 0.82)
-    max_h = int(H * (0.60 if H > W else 0.70))
+    sw, sh = shot.width, shot.height
+
+    # Resolve highlight_box from arg or sidecar .json
+    hbox: list[float] | None = None
+    if highlight_box and len(highlight_box) == 4:
+        try:
+            cand = [float(v) for v in highlight_box]
+            if cand[2] > cand[0] and cand[3] > cand[1]:
+                hbox = cand
+        except (TypeError, ValueError):
+            hbox = None
+    if hbox is None:
+        sidecar = Path(screenshot_path).with_suffix(".json")
+        if sidecar.is_file():
+            try:
+                loaded_hb = json.loads(sidecar.read_text(encoding="utf-8")).get("highlight_box")
+                if loaded_hb and len(loaded_hb) == 4:
+                    cand = [float(v) for v in loaded_hb]
+                    if cand[2] > cand[0] and cand[3] > cand[1]:
+                        hbox = cand
+            except (OSError, ValueError, TypeError):
+                hbox = None
+
+    # Portrait readability upgrade: tight-crop wide desktop screenshots around the headline/highlight region
+    if is_portrait and sw > sh * 1.05:
+        if hbox:
+            bw = max(0.36, hbox[2] - hbox[0])
+            bh = max(0.14, hbox[3] - hbox[1])
+            crop_w = min(1.0, max(bw * 1.75, 0.68))
+            crop_h = min(1.0, max(bh * 3.0, crop_w * (sw / max(1, sh)) * 0.74))
+            cy = 0.5 * (hbox[1] + hbox[3])
+            u0 = max(0.0, min(1.0 - crop_w, hbox[0] - 0.08))
+        else:
+            cy = 0.34
+            crop_w, crop_h = 0.68, 0.62
+            u0 = max(0.0, min(1.0 - crop_w, 0.50 - crop_w / 2.0))
+        v0 = max(0.0, min(1.0 - crop_h, cy - crop_h * 0.42))
+        u1 = min(1.0, u0 + crop_w)
+        v1 = min(1.0, v0 + crop_h)
+        px0, py0 = int(round(u0 * sw)), int(round(v0 * sh))
+        px1, py1 = max(px0 + 64, int(round(u1 * sw))), max(py0 + 64, int(round(v1 * sh)))
+        px1, py1 = min(sw, px1), min(sh, py1)
+        shot = shot.crop((px0, py0, px1, py1))
+        if hbox:
+            cu_span = max(1e-6, (px1 - px0) / float(sw))
+            cv_span = max(1e-6, (py1 - py0) / float(sh))
+            cu0, cv0 = px0 / float(sw), py0 / float(sh)
+            hbox = [
+                max(0.0, min(1.0, (hbox[0] - cu0) / cu_span)),
+                max(0.0, min(1.0, (hbox[1] - cv0) / cv_span)),
+                max(0.0, min(1.0, (hbox[2] - cu0) / cu_span)),
+                max(0.0, min(1.0, (hbox[3] - cv0) / cv_span)),
+            ]
+
+    # Gentle kinetic push-in (1.00 -> 1.05x) so the clipping feels alive, never frozen
+    zoom = 1.0 + 0.05 * max(0.0, min(1.0, float(progress)))
+    max_w = int(W * (0.93 if is_portrait else 0.84) * zoom)
+    max_h = int(H * (0.58 if is_portrait else 0.72) * zoom)
     scale = min(max_w / max(1, shot.width), max_h / max(1, shot.height))
     nw, nh = max(32, int(round(shot.width * scale))), max(32, int(round(shot.height * scale)))
     shot_r = shot.resize((nw, nh), Image.Resampling.LANCZOS)
 
     sx = (W - nw) // 2
-    sy = max(int(H * 0.06), int(H * 0.43) - nh // 2)
-    if sy + nh > int(H * 0.80):
-        sy = max(int(H * 0.04), int(H * 0.80) - nh)
+    sy = max(int(H * 0.10), int(H * 0.44) - nh // 2)
+    if sy + nh > int(H * 0.74 if is_portrait else H * 0.82):
+        sy = max(int(H * 0.08), int(H * (0.74 if is_portrait else 0.82)) - nh)
 
-    # Crisp ink browser-clipping frame + offset shadow
-    pad = 8
-    draw.rounded_rectangle([sx - pad + 12, sy - pad + 14, sx + nw + pad + 12, sy + nh + pad + 14], radius=12, fill=(10, 14, 22, 145))
-    draw.rounded_rectangle([sx - pad, sy - pad, sx + nw + pad, sy + nh + pad], radius=12, fill=(255, 255, 255, 255), outline=(17, 17, 17, 255), width=4)
+    # Crisp ink paper-clipping card + bold offset shadow
+    pad = 10
+    draw.rounded_rectangle([sx - pad + 14, sy - pad + 16, sx + nw + pad + 14, sy + nh + pad + 16], radius=14, fill=(4, 6, 12, 185))
+    draw.rounded_rectangle([sx - pad, sy - pad, sx + nw + pad, sy + nh + pad], radius=14, fill=(255, 255, 255, 255), outline=(17, 17, 17, 255), width=5)
     img.paste(shot_r, (sx, sy))
 
-    # Animated yellow highlighter sweep over real DOM highlight_box (if provided or saved in sidecar .json)
-    hbox = highlight_box
-    if hbox is None:
-        sidecar = Path(screenshot_path).with_suffix(".json")
-        if sidecar.is_file():
-            try:
-                hbox = json.loads(sidecar.read_text(encoding="utf-8")).get("highlight_box")
-            except Exception:
-                hbox = None
+    # Animated yellow highlighter sweep over real DOM highlight_box
     if hbox and len(hbox) == 4:
-        u = max(0.0, min(1.0, (progress - 0.12) / 0.52))
-        hx0 = sx + float(hbox[0]) * nw - 4
-        hy0 = sy + float(hbox[1]) * nh - 2
-        hx1 = hx0 + (float(hbox[2]) - float(hbox[0])) * nw * u + 8
-        hy1 = sy + float(hbox[3]) * nh + 2
-        if hx1 > hx0 and hy1 > hy0:
-            draw.rectangle([hx0, hy0, hx1, hy1], fill=hl_col)
+        u = max(0.0, min(1.0, (progress - 0.10) / 0.48))
+        if u > 0.0:
+            hx0 = sx + float(hbox[0]) * nw - 6
+            hy0 = sy + float(hbox[1]) * nh - 3
+            hx1 = hx0 + (float(hbox[2]) - float(hbox[0])) * nw * u + 12
+            hy1 = sy + float(hbox[3]) * nh + 3
+            if hx1 > hx0 and hy1 > hy0:
+                draw.rectangle([hx0, hy0, hx1, hy1], fill=hl_col)
 
-    # Compact source pill tucked cleanly on top-left corner of the real screenshot
+    # Bold source + date pill cleanly tucked above the top-left of the clipping
     if source:
-        sfont = _load_font(max(16, int(H * 0.022)), bold=True)
+        sfont = _load_font(max(22, int(H * (0.020 if is_portrait else 0.024))), bold=True)
         lbl = source.upper() + (f" · {date_str.upper()}" if date_str else "")
         bb = draw.textbbox((0, 0), lbl, font=sfont)
         tw, th = bb[2] - bb[0], bb[3] - bb[1]
-        px, py = sx + 10, max(10, sy - th - 22)
-        draw.rounded_rectangle([px, py, px + tw + 24, py + th + 12], radius=6, fill=(*accent, 255), outline=(17, 17, 17, 255), width=2)
-        draw.text((px + 12, py + 5), lbl, font=sfont, fill=(255, 255, 255, 255))
+        px = max(24, sx + 8)
+        py = max(24, sy - th - 30)
+        draw.rounded_rectangle([px, py, px + tw + 30, py + th + 16], radius=8, fill=(*accent, 255), outline=(17, 17, 17, 255), width=3)
+        draw.text((px + 15, py + 7), lbl, font=sfont, fill=(255, 255, 255, 255))
 
     return np.asarray(img, dtype=np.uint8)
 
@@ -257,7 +321,8 @@ def main() -> int:
     p_cap.add_argument("url", help="Verified article or official gov/UN URL")
     p_cap.add_argument("--highlight", default="", help="Exact phrase to locate and record highlight_box in DOM")
     p_cap.add_argument("--out", required=True, help="Output PNG path")
-    p_cap.add_argument("--viewport", default="1280x800", help="Browser viewport WxH (default 1280x800)")
+    p_cap.add_argument("--viewport", default="1280x800", help="Browser viewport WxH (default 1280x800; use --portrait for 430x932 mobile Shorts)")
+    p_cap.add_argument("--portrait", action="store_true", help="Use mobile portrait viewport (430x932) for 9:16 Shorts readability")
 
     p_art = sub.add_parser("article-card", help="Render real article screenshot frame PNG")
     p_art.add_argument("--screenshot", required=True, help="Path to real Playwright-captured article PNG")
@@ -270,7 +335,7 @@ def main() -> int:
 
     args = ap.parse_args()
     if args.cmd == "capture-url":
-        vw, vh = (int(x) for x in args.viewport.lower().split("x"))
+        vw, vh = (430, 932) if getattr(args, "portrait", False) else (int(x) for x in args.viewport.lower().split("x"))
         meta = capture_article_screenshot(args.url, args.out, highlight_phrase=args.highlight, viewport_w=vw, viewport_h=vh)
         print(json.dumps(meta, indent=2))
         return 0

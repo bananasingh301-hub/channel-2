@@ -414,6 +414,140 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(rendered.is_file())
             self.assertGreater(rendered.stat().st_size, 5000)
 
+    def test_quality_upgrade_opener_cutout_ratio_portrait_article_and_bgm_defaults(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            # 1) Boring Short narrator opener blocked at t0=0.0 and t0=2.0, allowed at t0=2.5 or override
+            short_opener_0 = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
+                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                ],
+            }
+            errs_0 = render_geo.validate_blueprint(short_opener_0)
+            self.assertTrue(any("boring short opener" in e.lower() for e in errs_0), errs_0)
+
+            short_opener_2 = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png"},
+                    {"id": "s2", "start": 2.0, "end": 4.0, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
+                    {"id": "s3", "start": 4.0, "end": 7.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                ],
+            }
+            errs_2 = render_geo.validate_blueprint(short_opener_2)
+            self.assertTrue(any("boring short opener" in e.lower() for e in errs_2), errs_2)
+
+            short_opener_25 = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 2.5, "type": "map", "style": "ink"},
+                    {"id": "s2", "start": 2.5, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
+                    {"id": "s3", "start": 4.5, "end": 7.5, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                ],
+            }
+            self.assertEqual(render_geo.validate_blueprint(short_opener_25), [])
+
+            short_opener_override = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0, "allow_narrator_opener": True},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
+                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                ],
+            }
+            self.assertFalse(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(short_opener_override)))
+
+            # Tiny 1-scene Short with narrator at s_idx == 0 is still blocked
+            tiny_opener = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 2.0},
+                "scenes": [
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
+                ],
+            }
+            self.assertTrue(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(tiny_opener)))
+
+            # 2) Unified visual-gag ratio cap (<= 40% cutout-actor scenes, incl. split panel actors)
+            def _make_ratio_bp(n_actor: int, use_split_actor: bool = False, override: bool = False):
+                scenes = []
+                for i in range(6):
+                    t0, t1 = i * 2.0, (i + 1) * 2.0
+                    if i == 0:
+                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"})
+                    elif i <= n_actor and use_split_actor and i == 1:
+                        scenes.append({
+                            "id": f"s{i}", "start": t0, "end": t1, "type": "split", "style": "ink",
+                            "left": {"plate": f"p{i}l.png", "actors": [{"leader": "envoy"}]},
+                            "right": {"plate": f"p{i}r.png"},
+                        })
+                    elif i <= n_actor:
+                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "cutout", "style": "ink", "plate": f"p{i}.png", "actors": [{"leader": "envoy"}]})
+                    else:
+                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "cutout", "style": "ink", "plate": f"p{i}.png"})
+                meta = {"size": [1080, 1920], "fps": 30, "runtime_s": 12.0}
+                if override:
+                    meta["allow_high_cutout_ratio"] = True
+                return {"meta": meta, "scenes": scenes}
+
+            ratio_fail = render_geo.validate_blueprint(_make_ratio_bp(3, use_split_actor=True))
+            self.assertTrue(any("unified visual-gag ratio" in e.lower() for e in ratio_fail), ratio_fail)
+            self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(2, use_split_actor=True)), [])
+            self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(3, override=True)), [])
+
+            # 3) Portrait article card tight-crop, sidecar, edge cases & landscape backdrop check
+            wide_shot = td / "wide.png"
+            wimg = Image.new("RGB", (1280, 800), (250, 250, 250))
+            ImageDraw.Draw(wimg).rectangle([120, 240, 760, 300], fill=(20, 20, 20))
+            wimg.save(wide_shot)
+            wide_shot.with_suffix(".json").write_text('{"highlight_box": [0.1, 0.3, 0.6, 0.38]}', encoding="utf-8")
+
+            p_card_0 = article_clip.render_article_card(1080, 1920, source="Reuters", date_str="Dec 2026", screenshot_path=str(wide_shot), progress=0.0, style="ink")
+            p_card_1 = article_clip.render_article_card(1080, 1920, source="Reuters", date_str="Dec 2026", screenshot_path=str(wide_shot), progress=1.0, style="ink")
+            self.assertEqual(p_card_0.shape, (1920, 1080, 3))
+            self.assertEqual(p_card_1.shape, (1920, 1080, 3))
+            # Dark-slate backdrop on portrait top-left corner pixel
+            self.assertEqual(tuple(int(x) for x in p_card_0[1, 1]), (18, 24, 36))
+            # Push-in / highlighter sweep must change rendered pixels between progress 0.0 and 1.0
+            self.assertFalse(np.array_equal(p_card_0, p_card_1))
+
+            # Degenerate highlight_box, corner highlight_box, missing highlight_box, and malformed sidecar
+            wide_shot.with_suffix(".json").write_text("{bad json", encoding="utf-8")
+            p_no_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), progress=0.5, style="ink")
+            p_inv_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), highlight_box=[0.8, 0.4, 0.2, 0.3], progress=0.5, style="ink")
+            p_cor_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), highlight_box=[0.7, 0.85, 0.98, 0.95], progress=0.8, style="ink")
+            for arr in (p_no_hb, p_inv_hb, p_cor_hb):
+                self.assertEqual(arr.shape, (1920, 1080, 3))
+
+            # Already-portrait mobile capture renders cleanly
+            mob_shot = td / "mobile.png"
+            Image.new("RGB", (430, 932), (245, 245, 245)).save(mob_shot)
+            p_mob = article_clip.render_article_card(1080, 1920, source="PIB", screenshot_path=str(mob_shot), progress=0.6, style="ink")
+            self.assertEqual(p_mob.shape, (1920, 1080, 3))
+
+            # Landscape ink backdrop remains warm cream
+            l_card = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(wide_shot), progress=0.5, style="ink")
+            self.assertEqual(l_card.shape, (720, 1280, 3))
+            self.assertEqual(tuple(int(x) for x in l_card[1, 1]), (242, 236, 214))
+
+            # 4) Verify mix_audio render_music default bed_db=-20.0 / open_db=-14.5 / eq_dip_db=-4.0
+            import soundfile as sf
+            sr = mix_audio.SR
+            tone = (0.2 * np.sin(2 * np.pi * 440 * np.arange(sr) / sr)).astype("float32")
+            tone_wav = td / "tone.wav"
+            sf.write(str(tone_wav), tone, sr)
+            duck_on = np.ones(sr, dtype="float32")
+            duck_off = np.zeros(sr, dtype="float32")
+            bus_bed = mix_audio.render_music([{"file": str(tone_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_on, -15.0)
+            bus_open = mix_audio.render_music([{"file": str(tone_wav), "start": 0.0, "end": 1.0, "duck": False, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_off, -15.0)
+            self.assertAlmostEqual(mix_audio.active_rms_db(bus_bed), -35.0, delta=0.5)
+            self.assertAlmostEqual(mix_audio.active_rms_db(bus_open), -29.5, delta=0.5)
+
+            tone_2k = (0.2 * np.sin(2 * np.pi * 2200 * np.arange(sr) / sr)).astype("float32")
+            tone_2k_wav = td / "tone_2k.wav"
+            sf.write(str(tone_2k_wav), tone_2k, sr)
+            bus_2k = mix_audio.render_music([{"file": str(tone_2k_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_on, -15.0)
+            self.assertAlmostEqual(mix_audio.active_rms_db(bus_2k), -39.0, delta=0.8)
+
 
 if __name__ == "__main__":
     unittest.main()

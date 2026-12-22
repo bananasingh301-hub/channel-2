@@ -1219,7 +1219,17 @@ def _capture_html_to_mp4(
     assert proc.stdin is not None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            exe = next(
+                (x for x in ("/usr/bin/chromium", "/usr/bin/google-chrome", "/usr/bin/chromium-browser") if Path(x).exists()),
+                None,
+            )
+            try:
+                browser = p.chromium.launch(headless=True)
+            except Exception:
+                launch_kw: dict = {"headless": True, "args": ["--no-sandbox", "--disable-dev-shm-usage"]}
+                if exe:
+                    launch_kw["executable_path"] = exe
+                browser = p.chromium.launch(**launch_kw)
             try:
                 page = browser.new_page(viewport={"width": width, "height": height}, device_scale_factor=1)
                 page.goto(_file_uri(html_path), wait_until="load")

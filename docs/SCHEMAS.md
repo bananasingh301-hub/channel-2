@@ -179,7 +179,7 @@ Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py` (hard-block
 {
   "meta": {"vo_path": "projects/<slug>/voiceover.wav", "format": "B", "gear": 2, "runtime_s": 480.0, "tail_s": 0.4},
   "music": [
-    {"file": "audio_library/music/educational-presentation-music.mp3", "start": 0.0, "end": 480.0, "bed_db": -11.5, "open_db": -8.0, "eq_dip_db": -2.8, "duck": true}
+    {"file": "audio_library/music/educational-presentation-music.mp3", "start": 0.0, "end": 480.0, "bed_db": -20.0, "open_db": -14.5, "eq_dip_db": -4.0, "duck": true}
   ],
   "ambience": [],
   "sfx": [

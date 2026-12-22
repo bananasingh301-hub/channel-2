@@ -6,6 +6,12 @@ description: Stages Channel 2 Colored 2D Ink Explainer geo_blueprint.json scenes
 
 Defer rules to `GEMINI.md`, `visual_style.md`, and `docs/SCHEMAS.md`.
 
+0. **60-65%+ Unified Full-Frame Editorial Story-Object Scenes (MANDATORY RATIO — Enforced in `render_geo.py`):**
+   - Design **60-65%+** of all scenes as **unified full-frame Colored 2D Ink visual gags / story-object plates (`actors: []`)**, maps, mobile-zoomed article receipts, or `ai_loop` motion clips — where the entire frame tells the beat as one cohesive illustration (like an S-400 launcher with a `"FOR SALE"` tag, a treaty blueprint locked with a red wax padlock, or an F-35 partner board stamped `REMOVED`).
+   - Cap **pasted cutout-actor scenes** (`actors` non-empty, including `split` panels) at **`<= 40%`** of total scenes (`<= 20%` narrator + `<= 20%` episode cast). Only paste a character cutout when a specific leader, skeptic, or narrator is actively speaking or delivering a sharp reaction.
+   - **Zero Boring 0-3s Opener:** On Shorts (`<= 65s`), NEVER place the permanent narrator in the opening `0-3s`. Open frame `0.00s` directly on the single strongest unified visual gag or conflict object.
+   - **Anti-Cliché Beat-Specific Prompts:** Ban lazy stock tropes — NO red jail bars for program expulsion, NO bombed-out craters / green sniper scopes for diplomatic verification, NO generic dark cyber/radar walls. Every plate prompt must illustrate the exact concrete geopolitical object or mechanism in the spoken line.
+
 1. **Permanent Recurring Narrator (60-Pose Library, COMPULSORY `<= 20%` Cap) + Per-Video Dynamic Cast:**
    - Reuse the permanent recurring narrator from `cast/narrator/` (`leader: "narrator"`, **20 base poses × 3 states `base`/`_talk`/`_blink` = 60 poses**).
    - **COMPULSORY 20% Narrator Screen-Time Cap:** On any episode with `>= 5` scenes, `leader: "narrator"` may appear in **at most `20%` of scenes** (including `split.left/right.actors`) so the video never feels repetitive. The remaining **`>= 80%`** showcases episode characters, literal story-matched plates, maps (routes/locations only), real Playwright article screenshots (`<= 20s` total), split panels, continuous connectors, mandatory `ai_loop` clips, and props (`render_geo.py --validate-only` hard-blocks `> 20%`).
@@ -40,7 +46,7 @@ Defer rules to `GEMINI.md`, `visual_style.md`, and `docs/SCHEMAS.md`.
    - **Literal FX Only:** Use `target_reticle` strictly on military/chokepoint/satellite targets; use `cinematic_fx` / `procedural_fx` overlays (e.g., `sweat_drops`) instead of baking static comic sweat lines into plates.
 5. **Real Playwright Article Screenshots ONLY (`<= 20.0s` Total Cap Across Whole Video):**
    - Capture every `[ARTICLE:]` receipt directly from the verified source URL using:
-     `python engine/article_clip.py capture-url "<URL>" --highlight "<exact phrase>" --out projects/<slug>/articles/<id>.png`
+     `python engine/article_clip.py capture-url "<URL>" --portrait --highlight "<exact phrase>" --out projects/<slug>/articles/<id>.png  # use --portrait on 9:16 Shorts; keep Short article holds snappy (1.8-3.0s)`
    - Reference that real `screenshot_path` inside `type: "article"` scenes (`render_geo.py --validate-only` hard-blocks missing or nonexistent `screenshot_path`).
    - **HARD TOTAL CAP (Enforced in `render_geo.py`):** Total combined screen time of ALL `type: "article"` scenes across the entire video MUST be **`<= 20.0s`** (keep each receipt punchy — e.g., 3–4s each — never exceeding 20s total).
 6. **Maps STRICTLY for Routes & Locations + HyperFrames Connectors:**

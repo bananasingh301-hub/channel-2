@@ -277,7 +277,7 @@ def render_music(items, n, duck, vo_rms_db):
         x = loop_to(x, dur_n, m.get("loop_xfade", 1.5))
         x = fade(x, m.get("in_fade", 0.5), m.get("out_fade", 1.0))
         x = hp(x, 35)
-        x = peaking(x, 2200, m.get("eq_dip_db", -2.8), 0.8)
+        x = peaking(x, 2200, m.get("eq_dip_db", -4.0), 0.8)
 
         start_s = m["start"]
         s = int(round(start_s * SR))
@@ -289,7 +289,7 @@ def render_music(items, n, duck, vo_rms_db):
             continue
         avail = min(len(x), n - s)
         x = x[:avail]
-        bed, opn = m.get("bed_db", -11.5), m.get("open_db", -8.0)
+        bed, opn = m.get("bed_db", -20.0), m.get("open_db", -14.5)
         d = duck[s: s + avail] if m.get("duck", True) else np.zeros(avail, dtype="float32")
         gain = 10 ** ((opn + (bed - opn) * d) / 20.0)
         place(bus, x * gain[:, None], start_s)
@@ -490,7 +490,7 @@ def main():
         os.close(fd)
         try:
             r = run(["ffmpeg", "-y", "-v", "error", "-i", vo_path, "-af",
-                     "highpass=f=80,acompressor=threshold=-20dB:ratio=3:attack=10:release=150:makeup=2",
+                     "highpass=f=70,acompressor=threshold=-22dB:ratio=2.2:attack=15:release=180:makeup=1.5",
                      "-ar", str(SR), "-c:a", "pcm_f32le", tmp])
             if r.returncode:
                 sys.exit(r.stderr)
@@ -542,9 +542,9 @@ def main():
     tail_s = round(float(meta.get("tail_s", 0.20 if meta.get("format") == "A" else 0.0)), 3)
     vo_tail_ok = vo_trailing_silence_s <= 0.25 + 1e-6
     result.update({
-        "open_db": float(first_m.get("open_db", -8.0)) if music_items else None,
-        "bed_db": float(first_m.get("bed_db", -11.5)) if music_items else None,
-        "eq_dip_db": float(first_m.get("eq_dip_db", -2.8)) if music_items else None,
+        "open_db": float(first_m.get("open_db", -14.5)) if music_items else None,
+        "bed_db": float(first_m.get("bed_db", -20.0)) if music_items else None,
+        "eq_dip_db": float(first_m.get("eq_dip_db", -4.0)) if music_items else None,
         "tail_s": tail_s,
         "vo_trailing_silence_s": round(vo_trailing_silence_s, 3),
         "tail_ok": (tail_s <= 0.25 + 1e-6 and vo_tail_ok) if meta.get("format") == "A" else True,
