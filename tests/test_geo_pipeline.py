@@ -62,14 +62,25 @@ class TestChannel2Pipeline(unittest.TestCase):
             "[ARTICLE: Reuters | Dec 20, 2026]\n"
             "[HOST] Hold onto that question — we are coming right back to it.\n"
         )
-        good_sources = "- https://www.reuters.com/world/oil-bill\n- https://www.thehindu.com/business/oil-bill\n"
+        good_sources = "- https://source-a.example/world/oil-bill\n- https://source-b.example/business/oil-bill\n"
         self.assertEqual(lint_script.lint_script_text(good_script, good_sources), [])
+
+        stats = lint_script.estimate_runtime_stats(good_script, wpm=155.0)
+        self.assertEqual(stats["spoken_words"], 22)
+        self.assertGreater(stats["estimated_runtime_s"], 5.0)
+        self.assertGreaterEqual(stats["suggested_plates_min"], 10)
+
+        long_script = "[HOST] " + " ".join(["word"] * 850) + ".\n"
+        long_stats = lint_script.estimate_runtime_stats(long_script, wpm=155.0)
+        self.assertAlmostEqual(long_stats["estimated_runtime_s"], 329.0, delta=2.0)
+        self.assertGreaterEqual(long_stats["suggested_plates_min"], 32)
+        self.assertGreater(long_stats["suggested_plates_target"], long_stats["suggested_plates_min"])
 
         bad_script = (
             "[CLIP: leader_speech.mp4]\n"
             "[HOST] Imagine in Dec 17, 2026 when 8 tankers paid $38B and $9.1B rose to $12.1B.\n"
         )
-        bad_sources = "- https://www.example.com/only-one\n"
+        bad_sources = "- https://only-one.example/story\n"
         errs = lint_script.lint_script_text(bad_script, bad_sources)
         self.assertTrue(any("[CLIP:]" in e for e in errs))
         self.assertTrue(any("Banned opener" in e for e in errs))
@@ -130,7 +141,10 @@ class TestChannel2Pipeline(unittest.TestCase):
         pr_blink = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "neutral_blink", "white")
         self.assertIn("ZERO hand movement", pr_talk)
         self.assertIn("ZERO hand movement", pr_blink)
+        self.assertNotIn("#111111", pr_talk)
+        self.assertNotIn("#FFFFFF", pr_talk)
 
+        # Explicit fixed cutoff still works
         base = np.zeros((100, 60, 4), dtype=np.uint8)
         base[:, :] = (10, 20, 30, 255)
         var = np.zeros((100, 60, 4), dtype=np.uint8)
@@ -138,6 +152,31 @@ class TestChannel2Pipeline(unittest.TestCase):
         locked = cast_manager.lock_acting_variant(base, var, face_cutoff_frac=0.36)
         self.assertTrue(np.array_equal(locked[:36], var[:36]))
         self.assertTrue(np.array_equal(locked[36:], base[36:]))
+
+        # Auto head-box lock: scarfed character keeps mouth animated & scarf/torso frozen
+        scarf_base = np.zeros((200, 120, 4), dtype=np.uint8)
+        scarf_base[10:56, 44:76] = (10, 20, 30, 255)   # head
+        scarf_base[56:72, 34:86] = (245, 158, 11, 255) # wide amber scarf
+        scarf_base[72:190, 36:84] = (30, 50, 80, 255)  # torso + legs
+        scarf_var = scarf_base.copy()
+        scarf_var[10:56, 44:76] = (220, 120, 80, 255)  # changed face/mouth
+        scarf_var[72:190, 36:84] = (255, 0, 0, 255)    # unwanted body shift
+        scarf_locked = cast_manager.lock_acting_variant(scarf_base, scarf_var)
+        self.assertEqual(tuple(scarf_locked[44, 60]), (220, 120, 80, 255))  # mouth band updated
+        self.assertEqual(tuple(scarf_locked[100, 60]), (30, 50, 80, 255))   # torso frozen
+
+        # Auto head-box lock: raised-hand pose freezes raised hand while updating face/mouth
+        arm_base = np.zeros((200, 120, 4), dtype=np.uint8)
+        arm_base[24:68, 46:74] = (10, 20, 30, 255)     # head
+        arm_base[68:76, 54:66] = (10, 20, 30, 255)     # neck pinch
+        arm_base[76:192, 38:82] = (30, 50, 80, 255)    # torso + legs
+        arm_base[8:96, 12:22] = (90, 140, 200, 255)    # raised arm higher than head!
+        arm_var = arm_base.copy()
+        arm_var[24:68, 46:74] = (210, 110, 70, 255)    # face/mouth change
+        arm_var[8:96, 12:22] = (255, 50, 50, 255)      # unwanted raised-hand twitch
+        arm_locked = cast_manager.lock_acting_variant(arm_base, arm_var)
+        self.assertEqual(tuple(arm_locked[52, 60]), (210, 110, 70, 255))    # mouth updated
+        self.assertEqual(tuple(arm_locked[18, 16]), (90, 140, 200, 255))    # raised hand 100% frozen
 
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
@@ -267,6 +306,30 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
             self.assertTrue(any("blank-grid cap" in e.lower() for e in errs))
             self.assertTrue(any("missing plate file" in e.lower() for e in errs))
+
+            # Hard <= 20.0s total combined Playwright article cap
+            art_over_bp = {
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 22.0},
+                "scenes": [
+                    {"id": "a1", "start": 0.0, "end": 5.5, "type": "article", "style": "ink", "source": "S1", "screenshot_path": str(real_shot)},
+                    {"id": "a2", "start": 5.5, "end": 11.0, "type": "article", "style": "ink", "source": "S2", "screenshot_path": str(real_shot)},
+                    {"id": "a3", "start": 11.0, "end": 16.5, "type": "article", "style": "ink", "source": "S3", "screenshot_path": str(real_shot)},
+                    {"id": "a4", "start": 16.5, "end": 22.0, "type": "article", "style": "ink", "source": "S4", "screenshot_path": str(real_shot)},
+                ],
+            }
+            art_over_errs = render_geo.validate_blueprint(art_over_bp)
+            self.assertTrue(any("article screen-time cap" in e.lower() for e in art_over_errs), f"Missing article cap err: {art_over_errs}")
+
+            art_ok_bp = {
+                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
+                "scenes": [
+                    {"id": "a1", "start": 0.0, "end": 5.0, "type": "article", "style": "ink", "source": "S1", "screenshot_path": str(real_shot)},
+                    {"id": "a2", "start": 5.0, "end": 10.0, "type": "article", "style": "ink", "source": "S2", "screenshot_path": str(real_shot)},
+                    {"id": "a3", "start": 10.0, "end": 15.0, "type": "article", "style": "ink", "source": "S3", "screenshot_path": str(real_shot)},
+                    {"id": "a4", "start": 15.0, "end": 20.0, "type": "article", "style": "ink", "source": "S4", "screenshot_path": str(real_shot)},
+                ],
+            }
+            self.assertEqual(render_geo.validate_blueprint(art_ok_bp), [])
 
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
