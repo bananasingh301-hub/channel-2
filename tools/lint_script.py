@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """
-lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2.
+lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2 (Hinglish / Finn).
 
 Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
   2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, greeting fluff,
-     and lazy meta-signposting ("asli twist yeh...", "the real twist is...").
+     and lazy meta-signposting ("asli twist yeh...", "asli shock yeh...").
   3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
-  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime
-     (default 108 WPM for Hinglish Finn, 155 WPM for English), and recommended unique plate count.
+  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
+     at Finn's 108-120 WPM Hinglish pacing, and recommended unique plate count.
 
 CLI:
-  python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md --lang hinglish
+  python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
 """
 from __future__ import annotations
 
@@ -21,13 +21,16 @@ import re
 import sys
 from pathlib import Path
 
-CUE_STRIP_RE = re.compile(r"\[[^\]]+\]")
+WPM_MIN = 108.0
+WPM_MAX = 120.0
+WPM_MID = 114.0
+
 NUM_TOKEN_RE = re.compile(
     r"(?:[$€£¥₹]\s*\d[\d,.]*\s*[BMKTbmkt]?|\b\d[\d,.]*\s*(?:%|percent|billion|million|thousand|trillion|crore|lakh)\b|\b(?:1[89]\d{2}|20\d{2})\b|\b\d+(?:\.\d+)?\b)",
     re.IGNORECASE,
 )
 BANNED_OPENER_RE = re.compile(
-    r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|imagine\b)",
+    r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|namaskar\s+dosto|dosto\s+aaj|imagine\b)",
     re.IGNORECASE,
 )
 META_SIGNPOST_RE = re.compile(
@@ -38,7 +41,7 @@ OFFICIAL_DOMAIN_RE = re.compile(
     r"https?://[^/\s]*(?:\.gov(?:\.[a-z]{2})?|\.nic\.in|un\.org|imf\.org|worldbank\.org|wto\.org|isro\.gov\.in|pib\.gov\.in)",
     re.IGNORECASE,
 )
-URL_RE = re.compile(r"https?://[^\s)\]>\"']+", re.IGNORECASE)
+URL_RE = re.compile(r"""https?://[^\s)\]>"']+""", re.IGNORECASE)
 
 
 def _strip_balanced_brackets(line: str) -> str:
@@ -55,8 +58,8 @@ def _strip_balanced_brackets(line: str) -> str:
     return "".join(out)
 
 
-def estimate_runtime_stats(script_text: str, wpm: float = 108.0) -> dict:
-    """Estimate spoken word count, runtime in seconds, and recommended unique plate count."""
+def estimate_runtime_stats(script_text: str, wpm: float | None = None) -> dict:
+    """Estimate spoken word count, runtime range (108-120 WPM Finn Hinglish), and plate budget."""
     words = 0
     for raw in (script_text or "").splitlines():
         s = raw.strip()
@@ -65,7 +68,12 @@ def estimate_runtime_stats(script_text: str, wpm: float = 108.0) -> dict:
         cleaned = _strip_balanced_brackets(s).strip()
         if cleaned:
             words += len(re.findall(r"\b[\w'-]+\b", cleaned))
-    est_s = round((words / max(1.0, float(wpm))) * 60.0, 1)
+
+    eff_wpm = float(wpm) if wpm is not None else WPM_MID
+    est_s = round((words / max(1.0, eff_wpm)) * 60.0, 1)
+    est_fast_s = round((words / WPM_MAX) * 60.0, 1)
+    est_slow_s = round((words / WPM_MIN) * 60.0, 1)
+
     if est_s <= 65.0:
         min_plates = max(10, int(round((est_s / 60.0) * 10)))
         target_plates = max(12, int(round((est_s / 60.0) * 12)))
@@ -76,8 +84,10 @@ def estimate_runtime_stats(script_text: str, wpm: float = 108.0) -> dict:
         target_plates = max(min_plates + 4, int(round(plate_min * 10.0)))
     return {
         "spoken_words": words,
-        "wpm": float(wpm),
+        "wpm": eff_wpm,
         "estimated_runtime_s": est_s,
+        "estimated_runtime_fast_s": est_fast_s,
+        "estimated_runtime_slow_s": est_slow_s,
         "suggested_plates_min": min_plates,
         "suggested_plates_target": target_plates,
     }
@@ -112,7 +122,7 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
         m_meta = META_SIGNPOST_RE.search(line)
         if m_meta:
             errs.append(
-                f"Line {lineno}: Meta-signposting cliché ('{m_meta.group(0)}') — show the contradiction directly instead of announcing a twist."
+                f"Line {lineno}: Meta-signposting cliché ('{m_meta.group(0)}') — show the tension directly instead of announcing a twist."
             )
 
     for lineno, line in spoken_lines:
@@ -142,12 +152,20 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
     return errs
 
 
+def _fmt_mmss(sec: float) -> str:
+    m = int(sec // 60)
+    s = int(round(sec % 60))
+    if s == 60:
+        m += 1
+        s = 0
+    return f"{m}m {s:02d}s"
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter")
+    ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter (Hinglish / Finn)")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
-    ap.add_argument("--lang", choices=["hinglish", "english"], default="hinglish", help="Script language default WPM: hinglish=108 (Finn), english=155")
-    ap.add_argument("--wpm", type=float, default=None, help="Override narration speed in WPM (default: 108 for hinglish, 155 for english)")
+    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 108-120 WPM range)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -170,13 +188,13 @@ def main() -> int:
         for e in errs:
             print(" -", e)
         return 1
-    eff_wpm = float(args.wpm) if args.wpm is not None else (108.0 if args.lang == "hinglish" else 155.0)
-    stats = estimate_runtime_stats(script_txt, wpm=eff_wpm)
-    mins = int(stats["estimated_runtime_s"] // 60)
-    secs = int(round(stats["estimated_runtime_s"] % 60))
+    stats = estimate_runtime_stats(script_txt, wpm=args.wpm)
+    if args.wpm is not None:
+        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_s'])} @ {int(stats['wpm'])} WPM"
+    else:
+        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 108-120 WPM"
     print(
-        f"SCRIPT LINT PASSED: 0 error(s) | {stats['spoken_words']} words "
-        f"(~{mins}m {secs:02d}s @ {int(stats['wpm'])} WPM) | "
+        f"SCRIPT LINT PASSED: 0 error(s) | {stats['spoken_words']} words ({rt_str}) | "
         f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."
     )
     return 0
