@@ -4,14 +4,15 @@ lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2.
 
 Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
-  2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, and greeting fluff.
+  2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, greeting fluff,
+     and lazy meta-signposting ("asli twist yeh...", "the real twist is...").
   3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
-  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime at 155 WPM,
-     and recommended unique plate count so geo-designer never plans against a guessed runtime.
+  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime
+     (default 108 WPM for Hinglish Finn, 155 WPM for English), and recommended unique plate count.
 
 CLI:
-  python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
+  python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md --lang hinglish
 """
 from __future__ import annotations
 
@@ -27,6 +28,10 @@ NUM_TOKEN_RE = re.compile(
 )
 BANNED_OPENER_RE = re.compile(
     r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|imagine\b)",
+    re.IGNORECASE,
+)
+META_SIGNPOST_RE = re.compile(
+    r"\b(?:asli\s+(?:twist|shock|trap|khatra)\s+yeh\b|the\s+real\s+(?:twist|shock|trap)\s+is\b)",
     re.IGNORECASE,
 )
 OFFICIAL_DOMAIN_RE = re.compile(
@@ -50,8 +55,8 @@ def _strip_balanced_brackets(line: str) -> str:
     return "".join(out)
 
 
-def estimate_runtime_stats(script_text: str, wpm: float = 155.0) -> dict:
-    """Estimate spoken word count, runtime in seconds (at 155 WPM), and recommended unique plate count."""
+def estimate_runtime_stats(script_text: str, wpm: float = 108.0) -> dict:
+    """Estimate spoken word count, runtime in seconds, and recommended unique plate count."""
     words = 0
     for raw in (script_text or "").splitlines():
         s = raw.strip()
@@ -65,7 +70,6 @@ def estimate_runtime_stats(script_text: str, wpm: float = 155.0) -> dict:
         min_plates = max(10, int(round((est_s / 60.0) * 10)))
         target_plates = max(12, int(round((est_s / 60.0) * 12)))
     else:
-        # Reserve ~20s max for Playwright articles + ~25-40s for maps/connectors; budget 8-10 unique plates per remaining minute
         non_plate_s = min(est_s * 0.22, 65.0)
         plate_min = max(0.5, (est_s - non_plate_s) / 60.0)
         min_plates = max(12, int(round(plate_min * 8.0)))
@@ -100,12 +104,17 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
     if not spoken_lines:
         return errs + ["No spoken lines found in script."]
 
-    # Check opening line for banned greetings or "Imagine..."
     first_ln, first_txt = spoken_lines[0]
     if BANNED_OPENER_RE.search(first_txt):
         errs.append(f"Line {first_ln}: Banned opener ('{first_txt[:40]}...') — start straight in the story (no greetings, no 'Imagine...').")
 
-    # Anti-Fact-Dump Rule: max 1 number/date per spoken sentence
+    for lineno, line in spoken_lines:
+        m_meta = META_SIGNPOST_RE.search(line)
+        if m_meta:
+            errs.append(
+                f"Line {lineno}: Meta-signposting cliché ('{m_meta.group(0)}') — show the contradiction directly instead of announcing a twist."
+            )
+
     for lineno, line in spoken_lines:
         sentences = [seg.strip() for seg in re.split(r"(?<=[.!?])\s+", line) if seg.strip()]
         for sent in sentences:
@@ -116,11 +125,9 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
                     "Move extra breakdown onto visual cards and keep spoken voice to 1 headline number per breath."
                 )
 
-    # 2-Source Accuracy check when sources_text is supplied
     if sources_text is not None:
         urls = list(dict.fromkeys(URL_RE.findall(sources_text)))
         has_official = any(OFFICIAL_DOMAIN_RE.search(u) for u in urls)
-        # Deduplicate domains so two links from the same outlet don't count as 2 independent sources
         domains = set()
         for u in urls:
             m = re.match(r"https?://(?:www\.)?([^/]+)", u, re.IGNORECASE)
@@ -139,7 +146,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
-    ap.add_argument("--wpm", type=float, default=155.0, help="Estimated narration speed in WPM (default 155)")
+    ap.add_argument("--lang", choices=["hinglish", "english"], default="hinglish", help="Script language default WPM: hinglish=108 (Finn), english=155")
+    ap.add_argument("--wpm", type=float, default=None, help="Override narration speed in WPM (default: 108 for hinglish, 155 for english)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -162,7 +170,8 @@ def main() -> int:
         for e in errs:
             print(" -", e)
         return 1
-    stats = estimate_runtime_stats(script_txt, wpm=args.wpm)
+    eff_wpm = float(args.wpm) if args.wpm is not None else (108.0 if args.lang == "hinglish" else 155.0)
+    stats = estimate_runtime_stats(script_txt, wpm=eff_wpm)
     mins = int(stats["estimated_runtime_s"] // 60)
     secs = int(round(stats["estimated_runtime_s"] % 60))
     print(
