@@ -22,7 +22,7 @@
 
 - **Unbroken Clause-Welded Domino Chain (Ported from `change-`):** Weld every story beat directly into the next using forward-pulling connectors (`because`, `so when`, `which is why`, `except`, `as soon as`, `then`, `until`, `yet somehow`) so the viewer never hits a dead full-stop exit. Even after a `[VOICE:]` cameo interrupt, `[HOST]` must grammatically continue the chain.
 - **High-Suspense Contradiction Opener (0-3s) & Seamless Format A Replay Loop:** Open with a complete, high-stakes contradiction (zero leading years/dates, no flat Wikipedia summary). On Format A Shorts, bridge the final spoken line grammatically back into the opening line on replay.
-- **Smooth Host Voice (`Orus` / `Puck` / `Kore`):** Never use gravelly/coarse `Charon` as default `[HOST]`.
+- **Smooth Host Voice (`Finn` for Hindi/Hinglish; `Orus` / `Puck` / `Kore` for English):** Never use gravelly/coarse `Charon` as default `[HOST]`.
 
 This is what makes every script feel like **one unbroken, pull-you-forward chain** instead of choppy paragraphs or textbook slides:
 
@@ -109,9 +109,9 @@ This is what makes every script feel like **one unbroken, pull-you-forward chain
 
 ## 6. Optional Cameo Voice System (Multi-Voice Expressiveness)
 
-> **Default `[HOST]` Voice (Smooth, Never Coarse):** Use **`Orus`** (warm, composed documentary) or **`Puck`** / **`Kore`** (crisp, punchy Shorts storyteller). Do **not** use gravelly/coarse voices like `Charon` as the default `[HOST]` (reserve `Charon` strictly for brief angry/authoritative cameo reactions).
+> **Default `[HOST]` Voice (Smooth, Never Coarse):** Use **`Finn`** (`hi-IN`, single-pass) for Hindi/Hinglish episodes, and **`Orus`** (warm, composed documentary) or **`Puck`** / **`Kore`** (crisp, punchy Shorts storyteller) for English episodes. Do **not** use gravelly/coarse voices like `Charon` as the default `[HOST]` (reserve `Charon` strictly for brief angry/authoritative cameo reactions).
 
-Use **1 main conversational English host (`[HOST]`)** plus **optional short cameo voices (`[VOICE: <role> — <tone>]`)** (e.g., `Charon`, `Fenrir`, `Kore`, `Aoede` stitched at `-15.0 LUFS`/chunk via `tools/merge_vo.py`) to signal real production effort, trigger audio resets, and sharpen dry comedy:
+Use **1 main conversational host (`[HOST]`)** plus **optional short cameo voices (`[VOICE: <role> — <tone>]`)** (e.g., `Charon`, `Fenrir`, `Kore`, `Aoede` stitched at `-15.0 LUFS`/chunk via `tools/merge_vo.py`) to signal real production effort, trigger audio resets, and sharpen dry comedy:
 
 1. **Zero Deepfake / Zero Leader Impersonation:** Cameo voices are **ONLY** for **anonymous/archetypal roles** (*foreign banker, confused investor, bureaucrat, merchant*) or the **viewer's skeptical inner voice**. **NEVER** impersonate or clone real living leaders.
 2. **Short & Reaction-Only (2–12 words):** Cameo voices react, question, or deliver a dramatized thought bubble — **never** explain facts, stats, or history. All analysis stays with `[HOST]`.
@@ -147,3 +147,30 @@ Use **1 main conversational English host (`[HOST]`)** plus **optional short came
 *Just look at this past week. Eight oil tankers got hit in a single day. Right after that, a drone hit a gas facility in Saudi Arabia — on the exact backup route ships use to avoid Iran. And almost on cue, India quietly admitted what this war has cost us so far: 41 billion extra dollars. No empty petrol pumps. No panic lines. Just a 41-billion-dollar cover charge for the exact same oil.*
 *[VOICE: viewer_skeptic — puzzled, dry] Wait — if oil is still flowing, who's actually pocketing that money?*
 *[HOST] Hold onto that question. We're coming right back to it — because the answer isn't hiding in Tehran. It's sitting inside an old shipping ledger from 1987, when eleven oil tankers learned a trick that still taxes the whole world today."*
+
+---
+
+## 9. Locked Hindi / Hinglish Channel Engine (`Finn` Voice & Retention Blueprint)
+
+When producing **Hindi / Hinglish** geopolitics videos (Shorts or 5–12 min explainers), these rules are **HARD LOCKED**:
+
+### A. Locked Voice & Pacing
+- **Host Voice:** **`Finn`** (Google AI Studio Extended Voice Library, `language_code: "hi-IN"` — warm, calm, soothing on the ears).
+- **Single-Pass TTS Only:** Always synthesize in **one clean uninterrupted pass** (never chop into multi-beat stitched emotional chunks that cause tone/volume shifts).
+- **Verified Finn Pacing Math (`hi-IN`):** ~105–110 spoken words/min → **~95–105 words** for a 50–56s Short; **~550–600 words** for a 5-min narration; **~1,050–1,200 words** for a 10-min explainer.
+- **Language Style:** Natural urban Indian **Hinglish** modeled on Prashant Dhawan (Career247 / Adda247 Skills) — everyday conversational Hinglish, **zero bookish/textbook Hindi** (e.g., never *"संकरी समुद्री पट्टी"*).
+- **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly requested.
+
+### B. Locked Shorts Storytelling Blueprint (50–56s, Strictly < 1 Minute)
+1. **0–3s Movie-Trailer Shock Hook:** Open straight into a vivid, concrete, high-stakes event (zero leading dates, zero greetings).
+2. **3–8s Foreshadowed Hidden Debt:** Immediately promise the bigger, non-obvious twist/stake so the viewer stays until the final second.
+3. **1-Line Geopolitical "Why" Context Behind Every Beat:** Never drop raw facts without pairing a crisp 1-line plain-Hinglish explanation of *why it matters*.
+4. **Abrupt, Chilling Twist Close:** End hard on the sharpest implication (no trailing off or "like & subscribe" fluff).
+5. **One Story Per Short:** Focus on ONE tight narrative arc — never cram 5–6 unrelated facts into 50 seconds.
+
+### C. Locked Long-Form Documentary Retention Blueprint (5–12 Minutes)
+1. **In Medias Res Cold Open:** Drop directly into one charged scene + contradiction (never a chronological Wikipedia/news summary like *"Kahani shuru hoti hai 4 December se..."*).
+2. **Nested Open Loops / Rising Question Chain:** Close Loop 1 *only after* opening a bigger Loop 2 every 45–60 seconds so retention never dips.
+3. **Strict `BUT / THEREFORE` Domino Causality:** Zero numbered lists (*"pehla, dusra, teesra"*) or *"aur phir"* chains — every beat pivots on conflict (`lekin`) or consequence (`isliye` / `nateeja`).
+4. **Escalating Stakes:** Zoom from one concrete scene → economic/human shock → historical/geopolitical trap → India's strategic angle.
+5. **Plant & Payoff (Reincorporation):** Plant a sharp detail in the first 20 seconds and pay it off with devastating irony in the final 20 seconds.
