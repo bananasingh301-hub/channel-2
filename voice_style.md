@@ -22,14 +22,16 @@
 Facts are ingredients, **not** a story — and cheap TV-news melodrama is NOT storytelling. Any script that reads like a wire-news summary, recycles surface YouTube talking points, or pads sentences with dramatic filler MUST be rejected before `SCRIPT_GATE`.
 
 1. **HARD BAN on Cheap TV-News Melodrama (Substance Over Hype):**
-   - **NEVER** write empty dramatic anchor lines like *"ek aisa faisla liya jisne Beijing se lekar Washington tak halchal macha di"*, *"poori duniya hil gayi"*, *"sabke hosh ud gaye"*, *"abhutpoorva jhatka"*, or *"khalbhali mach gayi"*.
+   - **NEVER** write empty dramatic anchor lines like *"aisa faisla liya jisne Beijing se lekar Washington tak halchal macha di"*, *"poori duniya hil gayi"*, *"sabke hosh ud gaye"*, *"abhutpoorva jhatka"*, or *"khalbhali mach gayi"*.
    - Replace every dramatic filler line with **concrete facts, historical backstory, multiple angles, different points of view, and real-world impacts**:
+     - **Simple Dollar Scale Translation (`$` Equivalents):** Whenever a foreign currency figure appears (such as `yen` or `trillion yen`), add a plain, non-dramatic USD equivalent/scale sentence right next to it so viewers immediately grasp the size without currency confusion.
+     - **Explicit Four-Angle Signpost Before Angles:** Before breaking down the angles, explicitly state that there are **four angles** to the story, then introduce each one cleanly (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) — still keeping transitions clause-welded and grounded rather than mechanical listicle filler.
      - **Exact Facts & Backstory:** Specific numbers, dates, treaties, weapon systems, company names, and the historical chain that caused today's move.
      - **Multiple Points of View (POV):** Always show the story from multiple sides — e.g., the country's own security logic, **domestic taxpayers/protesters/fiscal constraints**, the **adversary's official argument**, **US/ally pressure**, and **India's strategic & economic impact**.
-     - **Tangible Impacts:** What actually changes on the ground (budgets, debt costs, supply chains, military deployments, trade, workers).
+     - **Tangible Impacts & Term Explanations:** Explain technical terms and strategic moves in plain common-man language (adding extra explanatory sentences whenever a concept is dense) plus what changes on the ground.
 2. **Mandatory Deep-Research Pass Before Writing:**
-   - Never draft directly from a competitor YouTube video's title or surface talking points.
-   - Before writing a single spoken line, research across primary, economic, and defence sources (PIB, ministry docs, think tanks, trade bodies, financial press) to lock:
+   - Never draft solely from a competitor YouTube video's title or surface talking points.
+   - Before writing a single spoken line, research across primary, economic, and defence sources (PIB, ministry docs, think tanks, financial press, trade/budget reports) to lock:
      - **Named real-world entities & figures** (specific companies, contracts, units, budget lines, domestic debates).
      - **At least 1 hidden structural mechanism or loophole** (treaty clause, tariff asymmetry, demographic/fiscal trap, legal backdoor) that creates a genuine *"Wait — I didn't know THAT!"* reveal.
      - **A concrete multi-step domino chain** (*Backstory A → Trigger B → Multi-POV Friction C → Strategic Impact D*).
@@ -37,8 +39,8 @@ Facts are ingredients, **not** a story — and cheap TV-news melodrama is NOT st
    - Lock the sharpest ending insight/implication FIRST, then write the **complete spoken story with zero `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` tags** so the rhythm never gets chopped into artificial stubs. Only insert visual tags in Pass 2 after the spoken narrative is locked.
 4. **Locked Narrative Styles (Apply to BOTH Format A Shorts AND Format C Long-Form):**
    - **Style 1 — Breathless Domino Flow:** Zero choppy full-stop resets. Every clause welds straight into the next using forward connectors (`kyunki`, `jahan`, `par`, `jiska matlab hai`, `isliye`) so the viewer never hits an exit point.
-   - **Style 5 — Crime-Scene Rewind (Consequence First):** Skip the politics/headline opener completely. Open on a **concrete, verifiable real-world fact or consequence happening right now**, then rewind into the backstory, competing POVs, and strategic impacts.
-   - **Recommended Format C Long-Form Formula:** Open with **Style 5 (Crime-Scene Rewind)** on hard ground-level facts → unpack **historical backstory** → walk through **multiple competing POVs** (security, domestic/fiscal, adversary, US/ally, India) using **Style 1 (Breathless Domino Flow)** → close with a **Plant & Payoff** callback.
+   - **Style 5 — Crime-Scene Rewind (Consequence First):** Skip the politics/headline opener completely. Open on a **concrete, verifiable real-world fact or consequence happening right now**, then rewind into the backstory, competing POVs, and impacts.
+   - **Recommended Format C Long-Form Formula:** Open with **Style 5 (Crime-Scene Rewind)** on hard ground-level facts → unpack **historical backstory** → state that there are **four angles** and walk through **Angle 1, Angle 2, Angle 3, and Angle 4** using **Style 1 (Breathless Domino Flow)** → close with a **Plant & Payoff** callback.
    - **HARD BAN:** Flat wire-headline openers, cheap melodramatic anchor lines (*"Beijing se Washington tak halchal"*), Wikipedia bio labels (*"Former diplomat X bole..."*), greetings, `"Imagine..."`, leading calendar dates, and lazy meta-signposting (*"Lekin asli twist yeh hai..."*, *"asli shock yeh hai..."*). Never invent a fake contradiction.
 5. **Anti-Fact-Dump Rule ("Voice Tells the Story, Screen Shows the Spreadsheet"):**
    - **Max 1 number (or date) per spoken sentence** (`tools/lint_script.py`). Exact breakdowns and secondary stats go on `[ARTICLE:]` and visual cards. Every sentence must pass the **One-Listen Test**.
