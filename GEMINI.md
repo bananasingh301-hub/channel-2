@@ -10,7 +10,12 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 * **Preserved Core Visual Systems (NEVER Removed):**
   * **Animated India-Sovereign Maps** (`engine/india_map.py`, `engine/map_engine.py`, `data/world_countries_ind_10m.geojson`) — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`.
   * **HyperFrames & Motion Graphics** (`motion_design/`, `engine/render_continuous.py`, `engine/motion_cards.py`, `engine/card_3d.py`, `engine/cinematic_fx.py`, `engine/procedural_fx.py`).
-  * **Real Playwright Article Screenshots** (`engine/article_clip.py`, `<= 20.0s` total combined screen time).
+  * **Real Playwright Article Screenshots** (`engine/article_clip.py`).
+* **STRICT Runtime-Scaled Special-Visual Caps (HARD RULE — Google Flow Carries ~85–90%+):**
+  * **10-Min Video (`~1,080–1,200` words):** HyperFrames **`<= 30s`** total · Animated Maps **`<= 20s`** total · Playwright Articles **`<= 20s`** total.
+  * **5-Min Video (`~500–600` words):** HyperFrames **`<= 15s`** total (~28 words max) · Animated Maps **`<= 10s`** total (~19 words max) · Playwright Articles **`<= 10s`** total (~19 words max).
+  * **45–58s Short (`~90–110` words):** HyperFrames **`<= 5s`** (max 1 beat) · Animated Maps **`<= 5s`** (max 1 beat) · Playwright Articles **`<= 5s`** (max 1 beat).
+  * Never blow a 10-minute special-visual budget inside a 5-minute video.
 * **Dual Script Output for Google Flow (`tools/strip_for_flow.py`):**
   * `script.txt` / `script_tts.txt` keeps **100% of spoken lines** for `Finn` TTS narration, with `[MAP: ...]`, `[HYPERFRAME: ...]`, and `[ARTICLE: ...]` tags marking the exact lines covered by maps, motion graphics, and articles.
   * **`script_for_flow.txt`** removes those `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` lines so the user can paste **only the lines that need Google Flow still visuals** directly into their Google Flow tool.
@@ -22,7 +27,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 * **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108–120 WPM`: `~90–110` words = `45–58s` Short; `~540–600` words = 5 min; `~1,080–1,200` words = 10 min). Never stitch multi-voice chunks; never use `Charon`.
 * **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
-* **Story-First / Anti-News-Bulletin Lock (`voice_style.md`):** Write backwards from the payoff; never invent a fake contradiction. For Format A Shorts, pick **ONE** framing lens only per video (**Causal Domino Chain** OR **Visual-Anchor Hook** — never stack both) and give key numbers quick context/scale. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and filler.
+* **Story-First / Anti-News-Bulletin Lock (`voice_style.md`):** Write backwards from the payoff; never invent a fake contradiction. Format A Shorts are locked to **Style 1 (Breathless Domino Flow)** and **Style 5 (Crime-Scene Rewind — Consequence First)**. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and filler.
 * **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 
 ---
@@ -48,19 +53,19 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
    * Apply 5-Lens Angle Collision across 3–5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Story-First Script, Lint, Flow-Strip & `SCRIPT_GATE` (HARD STOP — END OF PHASE 1):**
-   * Draft `script.txt` (with `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags above the exact lines they cover), `sources.md`, and `pinned_comment.txt` per `voice_style.md` and `geo-script-writer`.
+   * Draft `script.txt` (with `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags strictly obeying the **Runtime-Scaled Special-Visual Caps** in Section 1), `sources.md`, and `pinned_comment.txt` per `voice_style.md` and `geo-script-writer`.
    * Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required) + `tools/tts_scrub.py`.
    * Run `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json` to remove map/hyperframe/article lines for Google Flow.
    * Pass `fact-script-director.md` (including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN` → `VERDICT: APPROVED`).
-   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (for `Finn`), the stripped `script_for_flow.txt` (for Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` line list, word count, `108–120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
+   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (for `Finn`), the stripped `script_for_flow.txt` (for Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` line list with exact seconds/word-share, word count, `108–120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
 
 ---
 
 ## 5. Phase 2 Workflow (Drive Assets + Maps + HyperFrames + Articles → Render → Master → Deliver)
 
 1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from the user's Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
-2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` → `words.json`, and snap all visual beats (Flow images + maps + HyperFrames + articles) to real spoken timestamps with `tools/anchor_words.py --strict`.
-3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), render HyperFrames motion graphics/connectors (`motion_design/`, `render_continuous.py`, `motion_cards.py`), verify animated India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md`.
+2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` → `words.json`, and snap all visual beats (Flow images + animated maps + HyperFrames + articles) to real spoken timestamps with `tools/anchor_words.py --strict`.
+3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16; obey runtime-scaled cap), render HyperFrames motion graphics/connectors (`motion_design/`, `render_continuous.py`, `motion_cards.py`), verify animated India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md`.
 4. Run `engine/build_subtitles.py`, `engine/render_geo.py --validate-only`, render `silent.mp4`, and master via `mix_audio.py`.
 5. Pass `visual-qa-director.md`, upload `final_<slug>.mp4` + `thumbnail_<slug>.png` to `Channel2_Pipeline/outbox/`, update `covered_topics.md`, and share Drive links + `pinned_comment.txt` + Unlisted Copyright Check reminder.
 
@@ -73,4 +78,5 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 * Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
 * **Zero 3-second `ai_loop` videos** anywhere in the pipeline.
 * **Zero prompt generation (`prompts.json`), scene designer, or shot-list gatekeeper in Phase 1.**
+* Never exceed the runtime-scaled caps for HyperFrames, Animated Maps, or Playwright Articles.
 * Never skip `TOPIC_GATE`, `SCRIPT_GATE`, Stage 4.5 `asset-qc-director`, or final `visual-qa-director`.
