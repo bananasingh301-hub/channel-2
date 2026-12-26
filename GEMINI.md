@@ -2,14 +2,15 @@
 
 > **Backup Notice:** The previous v1 pipeline is preserved untouched on branch `v1-previous-version`.
 
-## 1. Core Pipeline Architecture (Streamlined Script-First — No Separate Phase 2 Handoff)
+## 1. Core Pipeline Architecture (Phase 1 Script → Phase 1.5 Narration/Drive/Whisper → Local Render — Zero Gemini Phase 2)
 
 Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45–58s) geopolitics explainers in urban Indian **Hinglish** (`hi-IN`).
 
 * **Streamlined End-to-End Flow:**
-  1. **Script & Research (`SCRIPT_GATE`):** Research, write, lint (`tools/lint_script.py` — weapon designations like `S-400`/`F-35`/`J-10CE` and fiscal years like `2024-25` are exempted from Anti-Fact-Dump number counting), scrub for TTS (`tools/tts_scrub.py`), and strip `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` lines (`tools/strip_for_flow.py` → `script_for_flow.txt`).
-  2. **Google Flow Images:** Paste `script_for_flow.txt` into Google Flow and download the generated images locally (zero `prompts.json`, zero `geo-designer`, zero `geo-shot-list-gatekeeper`, zero image-gen style switching).
-  3. **Local Clean & Render:** Remove corner watermarks via **`tools/watermark_remover.py`**, verify plates via `engine/asset_qc.py` (`qc_plates.png`), sync to `voiceover.wav` (`tools/run_whisper.py` → `engine/animlib.py align-words` → `tools/anchor_words.py --strict` → `engine/build_subtitles.py`), and render/mix locally (`engine/render_geo.py`, `engine/render_continuous.py`, `engine/india_map.py`, `engine/map_engine.py`, `engine/article_clip.py`, `mix_audio.py`). No Gemini-web Phase 2 upload/pull handoff required.
+  1. **Phase 1 — Research & Dual Script (`SCRIPT_GATE`):** Topic radar (`<= 36h`), deep web research, 2-pass Hinglish script, lint (`tools/lint_script.py` — weapon designations like `S-400`/`F-35`/`J-10CE` and fiscal years like `2024-25` are exempted from Anti-Fact-Dump number counting), scrub for TTS (`tools/tts_scrub.py`), and strip `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` lines (`tools/strip_for_flow.py` → `script_for_flow.txt`). **Phase 1 explicitly notes when Whisper timestamps run: immediately after `Finn` narration is generated in Phase 1.5** (never in a removed Gemini Phase 2).
+  2. **Phase 1.5 — `Finn` Narration, Drive Upload & Whisper Timestamps (Gemini Task Mode):** After `SCRIPT_GATE` approval, run Task Mode in the same chat to synthesize single-pass **`Finn` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`, run Whisper word alignment (`tools/run_whisper.py` → `engine/animlib.py align-words` → `words.json`, or pass `voiceover.wav` to local runner to generate `words.json` immediately after pull), and upload `voiceover.wav` (+ `words.json` & script artifacts) to Google Drive **`Channel2_Pipeline/projects/<slug>/`**. Gemini web stops after Phase 1.5 — **no Gemini-web Phase 2**.
+  3. **Google Flow Images:** Paste `script_for_flow.txt` into Google Flow and download the generated images locally (zero `prompts.json`, zero `geo-designer`, zero `geo-shot-list-gatekeeper`, zero image-gen style switching).
+  4. **Local Clean, Render & Master:** Pull `voiceover.wav` (and `words.json`) from Drive, remove corner watermarks via **`tools/watermark_remover.py`**, verify plates via `engine/asset_qc.py` (`qc_plates.png`), run/verify Whisper alignment (`tools/run_whisper.py` → `engine/animlib.py align-words` → `words.json`) + `tools/anchor_words.py --strict` → `engine/build_subtitles.py`, and render/mix locally (`engine/render_geo.py`, `engine/render_continuous.py`, `engine/india_map.py`, `engine/map_engine.py`, `engine/article_clip.py`, `mix_audio.py`).
 * **Preserved Core Visual Systems:**
   * **Downloaded Google Flow Images** (`type: "image"`, placed sequentially in order with virtual camera moves, transitions, and diegetic FX).
   * **Animated India-Sovereign Maps** (`engine/india_map.py`, `engine/map_engine.py`, `data/world_countries_ind_10m.geojson`) — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`.
@@ -69,17 +70,26 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
      * `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      * `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    * Pass `fact-script-director.md` (**including Gate 6 multi-POV substance + zero-melodrama check** -> `VERDICT: APPROVED`).
-   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (`script_tts.txt`), stripped `script_for_flow.txt` (for Google Flow), reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps, word count, `108–120 WPM` runtime range, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (`script_tts.txt`), stripped `script_for_flow.txt` (for Google Flow), reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps, word count, `108–120 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ---
 
-## 5. Local Clean, Render & Master Workflow (After Downloading Flow Images)
+## 4.5. Phase 1.5 Workflow (`Finn` Narration → Drive Upload → Whisper Timestamps — End of Gemini Web)
 
-1. Remove corner watermarks from downloaded Flow images using `python tools/watermark_remover.py projects/<slug>/plates --in-place`.
-2. Build `qc_plates.png` via `engine/asset_qc.py` and pass `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
-3. With single-pass `Finn` (`hi-IN`) `voiceover.wav`, extract & align timestamps (`tools/run_whisper.py` → `engine/animlib.py align-words` → `tools/anchor_words.py --strict` → `engine/build_subtitles.py`).
-4. Capture real Playwright articles (`engine/article_clip.py --portrait` on 9:16; obey runtime-scaled cap), render HyperFrames inserts (`engine/render_continuous.py`), and verify animated India map sovereignty (`engine/india_map.py verify`).
-5. Validate (`engine/render_geo.py --validate-only`), render `silent.mp4`, master audio via `mix_audio.py` using `audio_library/manifest.json` (`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`), pass `visual-qa-director.md`, update `covered_topics.md`, and run an Unlisted Copyright Check before publishing.
+1. Once `SCRIPT_GATE` is approved, send the Phase 1.5 prompt in the exact same Task Mode chat to synthesize clean single-pass **`Finn` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`.
+2. Run Whisper word-timestamp extraction & alignment right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script.txt --out projects/<slug>/words.json`), or upload `voiceover.wav` for immediate local Whisper alignment upon pull.
+3. Upload `voiceover.wav` (plus `words.json` / `words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and stop. **Do NOT run Phase 2 in Gemini web.**
+
+---
+
+## 5. Local Clean, Render & Master Workflow (After Downloading Flow Images & Pulling Drive `voiceover.wav`)
+
+1. Pull `voiceover.wav` (and `words.json` if already generated in Phase 1.5; otherwise run `tools/run_whisper.py` → `engine/animlib.py align-words` locally) from `Channel2_Pipeline/projects/<slug>/`.
+2. Remove corner watermarks from downloaded Flow images using `python tools/watermark_remover.py projects/<slug>/plates --in-place`.
+3. Build `qc_plates.png` via `engine/asset_qc.py` and pass `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
+4. Anchor cues & build subtitles (`tools/anchor_words.py --strict` → `engine/build_subtitles.py`).
+5. Capture real Playwright articles (`engine/article_clip.py --portrait` on 9:16; obey runtime-scaled cap), render HyperFrames inserts (`engine/render_continuous.py`), and verify animated India map sovereignty (`engine/india_map.py verify`).
+6. Validate (`engine/render_geo.py --validate-only`), render `silent.mp4`, master audio via `mix_audio.py` using `audio_library/manifest.json` (`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`), pass `visual-qa-director.md`, update `covered_topics.md`, and run an Unlisted Copyright Check before publishing.
 
 ---
 

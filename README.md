@@ -1,6 +1,6 @@
 # Channel 2 — Geopolitics Explainer Pipeline
 
-Streamlined Hinglish geopolitics explainer toolkit featuring **script-first Google Flow workflow**, **watermark removal (`tools/watermark_remover.py`)**, **local sequencing renderer (`engine/render_geo.py`)**, **animated India-accurate offline maps**, **HyperFrames motion inserts**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **built-in YouTube search outlier radar**.
+Streamlined Hinglish geopolitics explainer toolkit featuring **Phase 1 script-first Google Flow workflow**, **Phase 1.5 `Finn` narration + Drive upload + Whisper timestamps**, **watermark removal (`tools/watermark_remover.py`)**, **local sequencing renderer (`engine/render_geo.py`)**, **animated India-accurate offline maps**, **HyperFrames motion inserts**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **built-in YouTube search outlier radar**.
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
@@ -37,7 +37,7 @@ Streamlined Hinglish geopolitics explainer toolkit featuring **script-first Goog
    python engine\article_clip.py capture-url "<VERIFIED_URL>" --highlight "<exact phrase>" --out projects\<slug>\articles\src1.png
    python engine\asset_qc.py build-sheets projects\<slug>\geo_blueprint.json --assets-dir projects\<slug> --out-dir projects\<slug>\qc_sheets
    ```
-4. **Whisper → Align → Strict Word-Anchor → Subtitles:**
+4. **Phase 1.5 / Local Whisper → Align → Strict Word-Anchor → Subtitles:**
    ```powershell
    python tools\run_whisper.py projects\<slug>\voiceover.wav --glossary-file projects\<slug>\script.txt --out projects\<slug>\words_raw.json
    python engine\animlib.py align-words projects\<slug>\words_raw.json projects\<slug>\script.txt --out projects\<slug>\words.json

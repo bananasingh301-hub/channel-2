@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2. Phase 1 enforces strict today-or-yesterday topic freshness, deep multi-POV research, zero cheap TV-news melodrama, runtime-scaled MAP/HYPERFRAME/ARTICLE caps, and stops at SCRIPT_GATE with stripped script_for_flow.txt. Downloaded Google Flow images are cleaned with tools/watermark_remover.py and rendered/mixed locally — no separate Gemini-web Phase 2 handoff, no cast/cutout pipeline, and no 3-second ai_loop videos.
+description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), deep multi-POV research, zero cheap TV-news melodrama, runtime-scaled MAP/HYPERFRAME/ARTICLE caps, notes when Whisper timestamps run (Phase 1.5), and stops at SCRIPT_GATE with script_tts.txt and stripped script_for_flow.txt. Phase 1.5 generates single-pass Finn narration in Task Mode, runs/prepares Whisper timestamps, and uploads to Drive. Downloaded Google Flow images are cleaned with tools/watermark_remover.py and rendered/mixed locally — zero Gemini-web Phase 2 rendering, no cast/cutout pipeline, and no 3-second ai_loop videos.
 ---
 # Geo Video Producer
 
@@ -27,6 +27,8 @@ Shallow-clone or fetch `main` of `bananasingh301-hub/channel-2` first and read `
 
 ## Phase 1: Topic Radar → Deep Research → Dual Script (Stops Strictly at `SCRIPT_GATE`)
 
+Whisper word-level timestamps are **not** generated in Phase 1 — they run immediately after `Finn` narration is synthesized in **Phase 1.5** (never in a removed Gemini Phase 2).
+
 1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — TODAY OR YESTERDAY ONLY):**
    - **Strict Freshness Gate:** Filter all radar candidates strictly to **today or yesterday** (`<= 1 day old` / `--max-age-h 36`). Reject anything 2+ days old.
    - Skip duplicates in `covered_topics.md`.
@@ -46,14 +48,21 @@ Shallow-clone or fetch `main` of `bananasingh301-hub/channel-2` first and read `
      - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    - Pass `fact-script-director.md` (**including Gate 6 multi-POV substance + zero-melodrama check** -> `VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying it stays inside the runtime-scaled caps, word count, `108-120 WPM` runtime range, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying it stays inside the runtime-scaled caps, word count, `108-120 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
-## Local Assembly, Render & Audio Master (No Separate Gemini-Web Phase 2 Handoff)
+## Phase 1.5: `Finn` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
 
-Once the user pastes `script_for_flow.txt` into Google Flow and downloads the images:
+Once `SCRIPT_GATE` is approved, run Phase 1.5 in **Task Mode** inside the exact same chat:
+1. Synthesize clean single-pass **`Finn` (`hi-IN`, warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
+2. Generate word-level Whisper timestamps right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script.txt --out projects/<slug>/words.json`), or flag `words.json` for immediate local Whisper extraction upon Drive pull.
+3. Upload `voiceover.wav` (plus `words.json`/`words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and **STOP**. Never run Phase 2 rendering inside Gemini web.
+
+## Local Assembly, Render & Audio Master (Runs Locally — Zero Gemini-Web Phase 2)
+
+Once the user pulls `voiceover.wav` (and `words.json`) from Drive and downloads Flow images from `script_for_flow.txt`:
 1. Clean corner watermarks via `python tools/watermark_remover.py projects/<slug>/plates --in-place`.
 2. Build `qc_plates.png` via `engine/asset_qc.py` and pass `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
-3. With single-pass `Finn` (`hi-IN`) `voiceover.wav`, run `tools/run_whisper.py` → `engine/animlib.py align-words` → `tools/anchor_words.py --strict` → `engine/build_subtitles.py`.
+3. If `words.json` was not already created in Phase 1.5, run `tools/run_whisper.py` → `engine/animlib.py align-words` locally; then run `tools/anchor_words.py --strict` → `engine/build_subtitles.py`.
 4. Capture real Playwright articles (`engine/article_clip.py --portrait` on 9:16; obey runtime-scaled cap), render HyperFrames inserts (`engine/render_continuous.py`), and verify India map sovereignty (`engine/india_map.py verify`).
 5. Run `engine/render_geo.py --validate-only`, render `silent.mp4`, master audio via `mix_audio.py` (`-14.0 +/- 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1-2 hard `silence_drops`), pass `visual-qa-director.md`, update `covered_topics.md`, and remind about Unlisted Copyright Check.
 
