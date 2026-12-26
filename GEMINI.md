@@ -26,18 +26,18 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 ## 2. Locked Defaults
 
-* **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108–120 WPM`: `~90–110` words = `45–58s` Short; `~540–600` words = 5 min; `~1,080–1,200` words = 10 min). Never stitch multi-voice chunks; never use `Charon`.
+* **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108–120 WPM`: `~90–110` words = `45–58s` Short; `~500–600` words = 5 min; `~1,080–1,200` words = 10 min). Never stitch multi-voice chunks; never use `Charon`.
 * **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
-* **Story-First / Anti-News-Bulletin Lock (`voice_style.md`):** Write backwards from the payoff; never invent a fake contradiction. Format A Shorts are locked to **Style 1 (Breathless Domino Flow)** and **Style 5 (Crime-Scene Rewind — Consequence First)**. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and filler.
+* **Story-First / Anti-News-Bulletin Lock (`voice_style.md`):** Write backwards from the payoff; never invent a fake contradiction. **Both** Format A Shorts and Format C Long-Form are locked to **Style 1 (Breathless Domino Flow)** and **Style 5 (Crime-Scene Rewind — Consequence First)** with a **Plant & Payoff** close. Hard-ban greetings, `"Imagine..."`, bio clutter, meta-signposting (*"asli twist yeh hai"*), and filler.
 * **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 
 ---
 
 ## 3. Active Stage Skills & QA Agents
 
-* `.agents/skills/geo-video-producer/SKILL.md` — End-to-end orchestrator (Phase 1 script-only + Phase 2 Drive render/master).
+* `.agents/skills/geo-video-producer/SKILL.md` — End-to-end orchestrator (Phase 1 deep-research + script-only + Phase 2 Drive render/master).
 * `.agents/skills/geo-topic-radar/SKILL.md` — 70/30 hybrid competitor + news radar (`channels_radar.json`, `competitor_radar.py`, `tools/news_radar.py`).
-* `.agents/skills/geo-script-writer/SKILL.md` — Hinglish story-first scripting (`voice_style.md`) + `tools/strip_for_flow.py`.
+* `.agents/skills/geo-script-writer/SKILL.md` — Deep-research 2-pass Hinglish storytelling (`voice_style.md`) + `tools/strip_for_flow.py`.
 * `.agents/skills/geo-animator/SKILL.md` — Phase 2 timeline, animated maps, HyperFrames motion graphics, Playwright articles, and render rules.
 * `.agents/skills/geo-audio-designer/SKILL.md` — Phase 2 mastering (`mix_audio.py`: `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1–2 hard `silence_drops`).
 * `.agents/plugins/geo-qa/agents/` — `fact-script-director.md`, `asset-qc-director.md`, `visual-qa-director.md`.
@@ -46,19 +46,27 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 ---
 
-## 4. Phase 1 Workflow (Stops Strictly at `SCRIPT_GATE`)
+## 4. Phase 1 Workflow (Topic Radar → Deep Research → Dual Script — Stops Strictly at `SCRIPT_GATE`)
 
 1. **Topic Discovery & `TOPIC_GATE` (HARD STOP):**
    * Skip duplicates in `covered_topics.md`.
    * Run 70/30 hybrid radar (`channels_radar.json` + `competitor_radar.py` `>= 1.6x` outliers + `tools/news_radar.py`). Never fall back to evergreen memory topics.
    * Apply 5-Lens Angle Collision across 3–5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
-2. **Story-First Script, Lint, Flow-Strip & `SCRIPT_GATE` (HARD STOP — END OF PHASE 1):**
-   * Draft `script.txt` (with `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags strictly obeying the **Runtime-Scaled Special-Visual Caps** in Section 1), `sources.md`, and `pinned_comment.txt` per `voice_style.md` and `geo-script-writer`.
-   * Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required) + `tools/tts_scrub.py`.
-   * Run `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json` to remove map/hyperframe/article lines for Google Flow.
-   * Pass `fact-script-director.md` (including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN` → `VERDICT: APPROVED`).
-   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (for `Finn`), the stripped `script_for_flow.txt` (for Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` line list with exact seconds/word-share, word count, `108–120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
+2. **Mandatory Deep Web Research Pass (BEFORE Writing):**
+   * Never draft solely from a competitor YouTube video's surface talking points. Research primary, economic, and defence sources (`PIB`, ministry docs, think tanks, financial press, trade councils) to lock:
+     * **Named real-world casualties / entities** (specific companies, contracts, ports, trade councils).
+     * **At least 1 hidden structural mechanism or loophole** (treaty clause, tariff asymmetry, legal backdoor).
+     * **A multi-step domino chain** (*Action A → Retaliation B → Escalation C → Backfire D*).
+
+3. **2-Pass Write-First-Then-Tag Script, Lint, Flow-Strip & `SCRIPT_GATE` (HARD STOP — END OF PHASE 1):**
+   * **Pass 1 (Pure Story):** Draft the complete spoken Hinglish script in **Style 5 + Style 1** with **zero visual tags** so the flow never gets chopped.
+   * **Pass 2 (Tag, Lint & Strip):** Insert `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags strictly obeying the **Runtime-Scaled Special-Visual Caps** in Section 1, write `sources.md` and `pinned_comment.txt`, and run:
+     * `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required)
+     * `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
+     * `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
+   * Pass `fact-script-director.md` (including Gate 6 positive depth checks + anti-news-bulletin lock → `VERDICT: APPROVED`).
+   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (for Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` breakdown verifying it stays inside the runtime-scaled caps, word count, `108–120 WPM` runtime range, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ---
 
@@ -81,4 +89,4 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 * **Zero 3-second `ai_loop` videos** anywhere in the pipeline.
 * **Zero prompt generation (`prompts.json`), scene designer, or shot-list gatekeeper in Phase 1.**
 * Never exceed the runtime-scaled caps for HyperFrames, Animated Maps, or Playwright Articles.
-* Never skip `TOPIC_GATE`, `SCRIPT_GATE`, Stage 4.5 `asset-qc-director`, or final `visual-qa-director`.
+* Never skip `TOPIC_GATE`, deep web research, `SCRIPT_GATE`, Stage 4.5 `asset-qc-director`, or final `visual-qa-director`.
