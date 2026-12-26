@@ -78,6 +78,50 @@ def _strip_ns(tag: str) -> str:
     return tag.split("}", 1)[-1] if "}" in tag else tag
 
 
+def parse_published_utc(pub: str) -> dt.datetime | None:
+    raw = str(pub or "").strip()
+    if not raw:
+        return None
+    try:
+        pub_dt = email.utils.parsedate_to_datetime(raw)
+        if pub_dt.tzinfo is None:
+            pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
+        return pub_dt.astimezone(dt.timezone.utc)
+    except Exception:
+        pass
+    try:
+        pub_dt = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if pub_dt.tzinfo is None:
+            pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
+        return pub_dt.astimezone(dt.timezone.utc)
+    except Exception:
+        return None
+
+
+def filter_items_by_age(
+    items: list[dict],
+    max_age_hours: float | None,
+    now: dt.datetime | None = None,
+) -> tuple[list[dict], int]:
+    """Keep only items published within max_age_hours (reject undated/unparseable items when enabled)."""
+    if max_age_hours is None or max_age_hours <= 0:
+        return list(items), 0
+    ref_now = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
+    kept: list[dict] = []
+    dropped = 0
+    for it in items:
+        pub_dt = parse_published_utc(it.get("published_utc", ""))
+        if pub_dt is None:
+            dropped += 1
+            continue
+        age_h = (ref_now - pub_dt).total_seconds() / 3600.0
+        if -2.0 <= age_h <= max_age_hours:
+            kept.append(it)
+        else:
+            dropped += 1
+    return kept, dropped
+
+
 def parse_feed_xml(xml_bytes: bytes, source_name: str, tier: int = 1, source_type: str = "news") -> list[dict]:
     root = ET.fromstring(xml_bytes)
     items: list[dict] = []
@@ -93,23 +137,13 @@ def parse_feed_xml(xml_bytes: bytes, source_name: str, tier: int = 1, source_typ
                 title = txt
             elif ct == "link" and not link:
                 link = txt or child.attrib.get("href", "")
-            elif ct in ("pubdate", "published", "updated") and not pub:
+            elif ct in ("pubdate", "published", "updated", "date") and not pub:
                 pub = txt
             elif ct in ("description", "summary") and not desc:
                 desc = re.sub(r"<[^>]+>", " ", txt).strip()[:300]
         if not title:
             continue
-        pub_dt = None
-        if pub:
-            try:
-                pub_dt = email.utils.parsedate_to_datetime(pub)
-                if pub_dt.tzinfo is None:
-                    pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
-            except Exception:
-                try:
-                    pub_dt = dt.datetime.fromisoformat(pub.replace("Z", "+00:00"))
-                except Exception:
-                    pub_dt = None
+        pub_dt = parse_published_utc(pub) if pub else None
         items.append({
             "source": source_name,
             "source_type": source_type,
@@ -117,7 +151,7 @@ def parse_feed_xml(xml_bytes: bytes, source_name: str, tier: int = 1, source_typ
             "title": title,
             "url": link,
             "summary": desc,
-            "published_utc": pub_dt.astimezone(dt.timezone.utc).isoformat() if pub_dt else pub,
+            "published_utc": pub_dt.isoformat() if pub_dt else pub,
         })
     return items
 
@@ -192,6 +226,7 @@ def main() -> int:
     ap.add_argument("--verify", default=None, help="Filter stories matching a specific query")
     ap.add_argument("--out", default=None, help="Output JSON path")
     ap.add_argument("--limit", type=int, default=20, help="Top clusters to return")
+    ap.add_argument("--max-age-h", type=float, default=36.0, help="Max article age in hours (default: 36; pass 0 to disable)")
     args = ap.parse_args()
 
     all_items: list[dict] = []
@@ -213,6 +248,11 @@ def main() -> int:
                 errors.append({"source": feed["name"], "error": str(exc)})
                 print(f"[WARN] {feed['name']:20s}: {exc}", file=sys.stderr)
 
+    if args.max_age_h < 0:
+        ap.error("--max-age-h must be >= 0 (pass 0 to disable)")
+    max_age_h = args.max_age_h if args.max_age_h > 0 else None
+    all_items, dropped_stale = filter_items_by_age(all_items, max_age_h)
+
     if args.verify:
         q = _tokens(args.verify)
         all_items = [it for it in all_items if len(q & _tokens(it["title"] + " " + it["summary"])) >= max(1, min(2, len(q)))]
@@ -221,6 +261,8 @@ def main() -> int:
     report = {
         "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
         "query": args.verify,
+        "max_age_hours": max_age_h,
+        "dropped_stale_or_undated": dropped_stale,
         "total_articles": len(all_items),
         "verified_2source_clusters": sum(1 for c in clusters if c["verified_2_sources"]),
         "errors": errors,

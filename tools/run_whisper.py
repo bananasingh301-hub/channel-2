@@ -3,7 +3,7 @@
 run_whisper.py - Channel 2 Whisper word-timestamp extractor.
 
 Upgraded defaults for geopolitical explainers on CPU:
-  - Default model: `small.en` (sharper accuracy on proper nouns & numbers)
+  - Default model: `small` (multilingual for Hinglish hi-IN / English) + auto-detect language
   - `vad_filter=True` + `condition_on_previous_text=False` (cuts drift/hallucinations)
   - `--glossary-file` (extracts proper nouns, acronyms, & key terms from script.txt / sources.md)
   - Backends: `faster-whisper` (preferred), `whisperx`, `whisper`, `cli`
@@ -120,7 +120,7 @@ def extract_words_whisperx(
 
     dev = "cpu" if device == "auto" else device
     compute_type = "int8" if dev == "cpu" else "float16"
-    model = whisperx.load_model(model_name, dev, compute_type=compute_type, language=language or "en")
+    model = whisperx.load_model(model_name, dev, compute_type=compute_type, language=language or None)
     audio = whisperx.load_audio(audio_path)
     tr_kw = {"batch_size": 8}
     if initial_prompt:
@@ -235,8 +235,8 @@ def extract_words_cli(
 
 def transcribe_words(
     audio_path: str,
-    model_name: str = "small.en",
-    language: str | None = "en",
+    model_name: str = "small",
+    language: str | None = None,
     device: str = "auto",
     backend: str = "auto",
     vad: bool = True,
@@ -275,8 +275,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Extract word-level timestamps into words_raw.json for Channel 2 alignment.")
     ap.add_argument("audio", help="Input voiceover WAV/MP3 path")
     ap.add_argument("--out", default="words_raw.json", help="Output words_raw.json path")
-    ap.add_argument("--model", default="small.en", help="Whisper model size (default: small.en; tiny/base/small.en/medium/large-v3)")
-    ap.add_argument("--language", default="en", help="Spoken language code (default: en, pass '' for auto-detect)")
+    ap.add_argument("--model", default="small", help="Whisper model size (default: small; multilingual for Hinglish/English)")
+    ap.add_argument("--language", default="", help="Spoken language code (default: '' for auto-detect; pass hi or en to force)")
     ap.add_argument("--device", default="auto", help="Compute device: auto, cpu, or cuda")
     ap.add_argument("--backend", choices=["auto", "faster-whisper", "whisperx", "whisper", "cli"], default="auto")
     ap.add_argument("--no-vad", action="store_true", help="Disable Silero VAD filtering on faster-whisper")

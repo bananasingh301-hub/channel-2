@@ -7,7 +7,7 @@ so Aksai Chin, Shaksgam Valley, PoK (Azad Kashmir & Gilgit-Baltistan), and Siach
 are always rendered strictly inside India (IND), with zero internet access.
 
 Supports:
-  - Colored 2D Ink Explainer map theme ("ink" default) + "style1" / "style3" editorial themes
+  - Unified offline editorial map theme ("ink" default)
   - Smooth zoom & pan camera between bounding boxes [lon_min, lat_min, lon_max, lat_max]
   - Country highlighting by ISO_A3, ADM0_A3, or country name (custom colors per country)
   - Intelligent route geometry:
@@ -41,15 +41,6 @@ ROOT = Path(__file__).resolve().parents[1]
 DATA_IND_10M = ROOT / "data" / "world_countries_ind_10m.geojson"
 
 THEMES = {
-    "dslr": {
-        "ocean": (20, 32, 48),
-        "grid": (38, 54, 74),
-        "land": (46, 56, 68),
-        "border": (110, 128, 148),
-        "coast": (150, 172, 196),
-        "label": (245, 248, 252),
-        "label_stroke": (10, 14, 20),
-    },
     "ink": {
         "ocean": (219, 234, 246),
         "grid": (190, 212, 228),
@@ -58,24 +49,6 @@ THEMES = {
         "coast": (17, 17, 17),
         "label": (17, 17, 17),
         "label_stroke": (255, 255, 255),
-    },
-    "style1": {
-        "ocean": (28, 42, 62),
-        "grid": (46, 65, 92),
-        "land": (58, 70, 84),
-        "border": (115, 134, 156),
-        "coast": (150, 175, 200),
-        "label": (245, 248, 252),
-        "label_stroke": (10, 12, 18),
-    },
-    "style3": {
-        "ocean": (18, 22, 32),
-        "grid": (38, 44, 58),
-        "land": (42, 46, 54),
-        "border": (95, 102, 118),
-        "coast": (140, 150, 170),
-        "label": (255, 240, 210),
-        "label_stroke": (10, 12, 18),
     },
 }
 
@@ -550,14 +523,6 @@ def render_map_frame(
             cv2.fillPoly(canvas, pts_list, land_bgr, lineType=cv2.LINE_AA)
             cv2.polylines(canvas, pts_list, True, border_bgr, 2 if is_ink else 1, cv2.LINE_AA)
 
-    if style == "style3":
-        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-        nx = (xx - 0.5 * W) / (0.5 * W)
-        ny = (yy - 0.5 * H) / (0.5 * H)
-        rad = np.clip(np.sqrt(nx * nx + ny * ny), 0.0, 1.5)
-        vig = np.clip(1.0 - 0.42 * np.maximum(0.0, rad - 0.55) ** 1.5, 0.45, 1.0)[..., None]
-        canvas = (canvas.astype(np.float32) * vig).astype(np.uint8)
-
     rgb = cv2.cvtColor(canvas, cv2.COLOR_BGR2RGB)
     img = Image.fromarray(rgb)
 
@@ -670,7 +635,7 @@ def main() -> int:
     p_fr = sub.add_parser("render-frame", help="Render a single PNG map frame")
     p_fr.add_argument("--bbox", default="45,-5,120,45", help="lon0,lat0,lon1,lat1")
     p_fr.add_argument("--highlight", default="", help="IND:#F59E0B,CHN:#EF4444")
-    p_fr.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
+    p_fr.add_argument("--style", default="ink", choices=["ink"])
     p_fr.add_argument("--title", default="")
     p_fr.add_argument("--size", default="1920x1080")
     p_fr.add_argument("--out", required=True)
@@ -681,8 +646,27 @@ def main() -> int:
 
     args = ap.parse_args()
     if args.cmd == "render-frame":
-        W, H = (int(x) for x in args.size.lower().split("x"))
-        bbox = [float(x) for x in args.bbox.split(",")]
+        parts = args.size.lower().split("x")
+        if len(parts) != 2:
+            ap.error(f"Invalid --size '{args.size}': expected WxH (e.g. 1920x1080)")
+        try:
+            W, H = int(parts[0]), int(parts[1])
+        except ValueError:
+            ap.error(f"Invalid --size '{args.size}': width and height must be positive integers")
+        if W <= 0 or H <= 0:
+            ap.error(f"Invalid --size '{args.size}': width and height must be > 0")
+        bbox_parts = [p.strip() for p in args.bbox.split(",")]
+        if len(bbox_parts) != 4:
+            ap.error(f"Invalid --bbox '{args.bbox}': expected 4 comma-separated floats (lon0,lat0,lon1,lat1)")
+        try:
+            bbox = [float(x) for x in bbox_parts]
+        except ValueError:
+            ap.error(f"Invalid --bbox '{args.bbox}': all coordinates must be numbers")
+        if not all(math.isfinite(v) for v in bbox):
+            ap.error(f"Invalid --bbox '{args.bbox}': coordinates must be finite")
+        lon0, lat0, lon1, lat1 = bbox
+        if not (-180.0 <= lon0 < lon1 <= 180.0 and -90.0 <= lat0 < lat1 <= 90.0):
+            ap.error(f"Invalid --bbox '{args.bbox}': require -180<=lon0<lon1<=180 and -90<=lat0<lat1<=90")
         frame = render_map_frame(W, H, bbox, highlights=_parse_highlight_arg(args.highlight), style=args.style, title=args.title)
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Image.fromarray(frame).save(args.out)

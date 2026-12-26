@@ -18,7 +18,7 @@ import argparse
 import re
 from pathlib import Path
 
-CUE_PREFIX_RE = re.compile(r"\[(?:CLIP|ARTICLE|MAP|CAST|STYLE|CARD|SFX|PAUSE|VISUAL\s*GAG|GAG)\s*:", re.IGNORECASE)
+CUE_PREFIX_RE = re.compile(r"\[(?:CLIP|ARTICLE|MAP|HYPERFRAME|MOTION|CAST|STYLE|CARD|SFX|PAUSE|VISUAL\s*GAG|GAG)\s*:", re.IGNORECASE)
 
 
 def _strip_visual_cues(line: str) -> str:
@@ -86,9 +86,9 @@ def scrub_for_tts(text: str) -> str:
             continue
         # Keep [HOST] / [VOICE: ...] / [CHARACTER: ...] speaker tags intact, scrub only spoken text
         prefix = ""
-        m = re.match(r"^(\[(?:HOST|VOICE|CHARACTER|CHAR)[^\]]*\]\s*)", line, re.IGNORECASE)
+        m = re.match(r"^(\[(?:HOST|VOICE|CHARACTER|CHAR)[^\]]*\])(\s*)", line, re.IGNORECASE)
         if m:
-            prefix = m.group(1)
+            prefix = m.group(1) + (" " if m.group(2) else "")
             line = line[m.end():]
 
         # Currency + scale: $50B -> 50 billion dollars, ₹50B -> 50 billion rupees

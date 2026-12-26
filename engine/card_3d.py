@@ -1,6 +1,6 @@
 """Opt-in 3D physical finish for procedural motion cards & diegetic UI.
 
-By default, story-native diegetic UI (phone_ui, comic_bubble, calendar_flip,
+By default, story-native diegetic UI (phone_ui, calendar_flip,
 calendar_grid, doc_card, price_tag, vs_split, flip_counter) renders crisp and
 flat. Set `"effect_3d": true` on any card entry to enable extruded physical
 depth, top-left specular bevel lighting, 3D perspective yaw/pitch tilt with
@@ -18,7 +18,6 @@ CARD_3D_DEFAULTS = {
     "calendar_grid": (12, 7.5, -5.0),
     "vs_split": (14, 6.0, -5.0),
     "flip_counter": (12, -7.5, -5.0),
-    "comic_bubble": (10, 7.0, -4.5),
     "calendar_flip": (12, 7.5, -5.0),
     "price_tag": (10, -8.0, -4.5),
 }

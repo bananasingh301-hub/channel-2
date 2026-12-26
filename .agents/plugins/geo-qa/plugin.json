@@ -1,6 +1,6 @@
 {
   "name": "geo-qa",
-  "displayName": "Channel 2 Geopolitics Fact, Asset & Visual QA",
-  "version": "1.2.0",
-  "description": "Permanent independent read-only subagents (fact-script-director at Stages 1-2 for 2-source accuracy, tone, anti-fact-dump & zero-clip QA; asset-qc-director at Stage 4.5 for 2-sheet qc_plates.png + qc_cutouts.png pre-render audit; and visual-qa-director at Stage 7 for Colored 2D Ink visual consistency, 2s/4s pacing, camera choreography, India-POV map sovereignty & audio/subtitle QA) for Channel 2."
+  "displayName": "Channel 2 Geopolitics Fact, Plate & Visual QA",
+  "version": "2.0.0",
+  "description": "Independent read-only subagents (fact-script-director for 2-source accuracy, multi-POV substance, zero melodrama & anti-fact-dump QA; asset-qc-director for qc_plates.png watermark & sovereignty audit; and visual-qa-director for 2s/4s pacing, HyperFrames inserts, articles <= 20s, India-POV map sovereignty & audio/subtitle QA) for Channel 2."
 }

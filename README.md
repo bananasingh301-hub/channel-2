@@ -1,50 +1,46 @@
-# Channel 2 — Colored 2D Ink Geopolitics Explainer Pipeline
+# Channel 2 — Geopolitics Explainer Pipeline
 
-Fast, credible, conversational geopolitics explainer system featuring **pure photorealistic DSLR visuals (via Google Flow)**, **animated India-accurate offline maps**, **HyperFrames motion graphics**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **YouTube Data API v3 outlier radar**.
+Streamlined Hinglish geopolitics explainer toolkit featuring **script-first Google Flow workflow**, **watermark removal (`tools/watermark_remover.py`)**, **local sequencing renderer (`engine/render_geo.py`)**, **animated India-accurate offline maps**, **HyperFrames motion inserts**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **built-in YouTube search outlier radar**.
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
-- `voice_style.md` — Conversational, high-retention voice system (*"The Calm Archivist with a Dry Smirk"*).
-- `visual_style.md` — Colored 2D Ink Explainer visual & motion bible (`2s/4s` pacing, `focus_target` camera moves, transitions, FX, India-POV maps).
-- `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `cast_manifest.json`, `words.json`).
-- `projects/` — Per-video workspace created from scratch (`projects/<slug>/cast/` holds any optional episode-specific cast).
-- `motion_design/` — Shared CSS tokens (`tokens.css`), pre-baked `assets/grain_tile.png`, offline `assets/gsap-3.14.2.min.js`, and local fonts for `render_continuous.py`.
-- `channels_radar.json` — Geopolitics competitor watchlist for YouTube Data API v3 velocity outlier tracking.
+- `voice_style.md` — Urban Indian Hinglish storytelling rules (single-pass `Finn`, zero cheap melodrama, multi-POV substance).
+- `visual_style.md` — Streamlined visual & motion engine (`image` plates, `2s/4s` pacing, transitions, FX, India-POV maps).
+- `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `words.json`).
+- `motion_design/` — Shared CSS tokens (`tokens.css`), pre-baked `assets/grain_tile.png`, offline `assets/gsap-3.14.2.min.js`, local `.woff2` fonts, and `presets/themes/`.
+- `channels_radar.json` — Geopolitics competitor watchlist for built-in YouTube search velocity outlier tracking.
 - `covered_topics.md` — Channel 2 deduplication log.
 - `data/` — Offline Natural Earth **India-POV** GeoJSON (`world_countries_ind_10m.geojson` — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`).
-- `engine/` — `render_geo.py`, `render_continuous.py`, `india_map.py`, `map_engine.py`, `cast_manager.py`, `article_clip.py`, `chroma.py`, `build_subtitles.py`, `procedural_fx.py`, `cinematic_fx.py`, `asset_qc.py`, `qa_sheets.py`, `animlib.py`.
-- `tools/` — `news_radar.py`, `lint_script.py`, `tts_scrub.py`, `merge_vo.py`, `run_whisper.py`, `anchor_words.py`, `strip_for_flow.py`, `watermark_remover.py`, `audit_channel2.py`.
-- `audio_library/` — Local audio library + `manifest.json` (fetch royalty-free BGM on the go only if missing).
+- `engine/` — `render_geo.py`, `render_continuous.py`, `india_map.py`, `map_engine.py`, `article_clip.py`, `motion_cards.py`, `card_3d.py`, `cinematic_fx.py`, `procedural_fx.py`, `build_subtitles.py`, `asset_qc.py`, `qa_sheets.py`, `animlib.py`.
+- `tools/` — `news_radar.py`, `lint_script.py`, `tts_scrub.py`, `strip_for_flow.py`, `watermark_remover.py`, `run_whisper.py`, `anchor_words.py`, `audit_channel2.py`.
+- `audio_library/` — Audio manifest (`manifest.json`) & license archive (local audio files live in `sound_design/` / `audio_library/`).
 - `.agents/` — Channel 2 skills and QA plugin (`geo-qa/plugin.json` with `fact-script-director`, `asset-qc-director`, `visual-qa-director`).
 
 ## One-Time Local Setup
 1. Install dependencies: `pip install -r requirements.txt` and `playwright install chromium`.
 
 ## Quick CLI Runbook
-1. **Topic Radar (YouTube Data API v3 + Tier-1 News):**
+1. **Topic Radar (Built-in YouTube Search + Tier-1 News):**
    ```powershell
-   python .agents\skills\geo-topic-radar\scripts\competitor_radar.py --out projects\radar_today.json
+   python .agents\skills\geo-topic-radar\scripts\competitor_radar.py --input projects\yt_raw.json --out projects\radar_today.json
    python tools\news_radar.py --out projects\news_today.json
    ```
-2. **Script Lint & TTS Scrub (after `TOPIC_GATE` approval):**
+2. **Script Lint, TTS Scrub & Strip for Google Flow:**
    ```powershell
    python tools\lint_script.py projects\<slug>\script.txt --sources projects\<slug>\sources.md
    python tools\tts_scrub.py projects\<slug>\script.txt --out projects\<slug>\script_tts.txt
    python tools\strip_for_flow.py projects\<slug>\script.txt --out projects\<slug>\script_for_flow.txt --manifest projects\<slug>\special_visuals_map.json
    ```
-3. **Real Article Screenshots, Cast & Stage 4.5 2-Sheet Asset QC:**
+3. **Clean Downloaded Flow Images, Capture Articles & Watermark QC:**
    ```powershell
+   python tools\watermark_remover.py projects\<slug>\plates --in-place
    python engine\article_clip.py capture-url "<VERIFIED_URL>" --highlight "<exact phrase>" --out projects\<slug>\articles\src1.png
-   python engine\cast_manager.py --project projects\<slug> register --leader <id> --name "Full Name" --outfit "..." --appearance "..."
-   python engine\cast_manager.py --project projects\<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
-   python engine\cast_manager.py --project projects\<slug> import-cutout raw_talk.png --leader <id> --style ink --pose neutral_talk --base-pose projects\<slug>\cast\<id>\ink\neutral.png --bg white
    python engine\asset_qc.py build-sheets projects\<slug>\geo_blueprint.json --assets-dir projects\<slug> --out-dir projects\<slug>\qc_sheets
    ```
-4. **Voiceover → Whisper → Align → Strict Word-Anchor → Subtitles:**
+4. **Whisper → Align → Strict Word-Anchor → Subtitles:**
    ```powershell
-   python tools\merge_vo.py projects\<slug>\vo_chunks\ --out projects\<slug>\voiceover.wav
-   python tools\run_whisper.py projects\<slug>\voiceover.wav --model small.en --glossary-file projects\<slug>\script.txt --out projects\<slug>\words_raw.json
-   python engine\animlib.py align-words projects\<slug>\words_raw.json --script projects\<slug>\script.txt --out projects\<slug>\words.json
+   python tools\run_whisper.py projects\<slug>\voiceover.wav --glossary-file projects\<slug>\script.txt --out projects\<slug>\words_raw.json
+   python engine\animlib.py align-words projects\<slug>\words_raw.json projects\<slug>\script.txt --out projects\<slug>\words.json
    python tools\anchor_words.py projects\<slug>\geo_blueprint.json projects\<slug>\words.json --out projects\<slug>\geo_blueprint_timed.json --strict
    python engine\build_subtitles.py projects\<slug>\words.json --blueprint projects\<slug>\geo_blueprint_timed.json --format B --out projects\<slug>\subtitles_seed.json
    ```

@@ -79,7 +79,10 @@ def _parse_upload_dt(entry: dict) -> dt.datetime | None:
     pub_iso = str(entry.get("published_at") or entry.get("publishTime") or "").strip()
     if pub_iso:
         try:
-            return dt.datetime.fromisoformat(pub_iso.replace("Z", "+00:00")).astimezone(dt.timezone.utc)
+            pub_dt = dt.datetime.fromisoformat(pub_iso.replace("Z", "+00:00"))
+            if pub_dt.tzinfo is None:
+                pub_dt = pub_dt.replace(tzinfo=dt.timezone.utc)
+            return pub_dt.astimezone(dt.timezone.utc)
         except Exception:
             pass
     ts = entry.get("timestamp") or entry.get("release_timestamp")
@@ -99,7 +102,7 @@ def score_channel_entries(
     entries: list[dict],
     now: dt.datetime,
     covered: list[dict],
-    max_age_hours: float = 72.0,
+    max_age_hours: float = 36.0,
     outlier_mult: float = 1.6,
 ) -> list[dict]:
     enriched = []
@@ -110,8 +113,10 @@ def score_channel_entries(
             continue
         views = float(e.get("view_count") or e.get("viewCount") or 0)
         pub = _parse_upload_dt(e)
-        age_h = max(0.5, (now - pub).total_seconds() / 3600.0) if pub else None
-        vph = (views / age_h) if age_h is not None else 0.0
+        raw_age_h = (now - pub).total_seconds() / 3600.0 if pub else None
+        is_future = raw_age_h is not None and raw_age_h < -2.0
+        age_h = (max(0.5, raw_age_h) if not is_future else raw_age_h) if raw_age_h is not None else None
+        vph = (views / age_h) if (age_h is not None and not is_future) else 0.0
         dur_s = float(e.get("duration") or 0)
         if not dur_s and e.get("durationMs"):
             dur_s = float(e["durationMs"]) / 1000.0
@@ -141,7 +146,7 @@ def score_channel_entries(
         x["weighted_score"] = round(x["velocity_ratio"] * x["weight"] * (1.0 if x["duration_s"] >= 180 else 0.7), 2)
         covered_hit = is_already_covered(x["title"], covered)
         x["covered_match"] = covered_hit
-        in_window = (x["age_hours"] is None) or (x["age_hours"] <= max_age_hours)
+        in_window = (x["age_hours"] is not None) and (-2.0 <= x["age_hours"] <= max_age_hours)
         x["is_outlier"] = bool(in_window and not covered_hit and x["velocity_ratio"] >= outlier_mult)
         results.append(x)
     return results
@@ -194,7 +199,7 @@ def score_builtin_youtube_payload(
 ) -> dict:
     """Score video entries gathered from built-in YouTube search & video-details tools."""
     now = now or dt.datetime.now(dt.timezone.utc)
-    max_age_h = float(max_age_hours if max_age_hours is not None else cfg.get("max_age_hours", 72))
+    max_age_h = float(max_age_hours if max_age_hours is not None else cfg.get("max_age_hours", 36))
     outlier_mult = float(cfg.get("outlier_vph_multiplier", 1.6))
 
     ch_map = {c.get("handle", "").lower(): c for c in cfg.get("channels", [])}

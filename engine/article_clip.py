@@ -204,8 +204,8 @@ def render_article_card(
 
     is_portrait = H > W
     # Sleek high-contrast editorial desk backdrop (never empty flat beige on mobile)
-    bg_col = (18, 24, 36) if (is_portrait or style in ("style3", "dslr")) else (242, 236, 214)
-    accent = (37, 99, 235) if style != "style3" else (220, 38, 38)
+    bg_col = (18, 24, 36) if is_portrait else (242, 236, 214)
+    accent = (37, 99, 235)
     hl_col = (255, 224, 40, 175)
 
     img = Image.new("RGB", (W, H), bg_col)
@@ -213,7 +213,7 @@ def render_article_card(
 
     # Subtle editorial blueprint grid backdrop
     step = max(48, W // 18)
-    grid_col = (255, 255, 255, 14) if (is_portrait or style in ("style3", "dslr")) else (26, 26, 26, 16)
+    grid_col = (255, 255, 255, 14) if is_portrait else (26, 26, 26, 16)
     for gx in range(0, W, step):
         draw.line([(gx, 0), (gx, H)], fill=grid_col, width=1)
     for gy in range(0, H, step):
@@ -377,7 +377,7 @@ def main() -> int:
     p_art.add_argument("--source", required=True)
     p_art.add_argument("--date", default="")
     p_art.add_argument("--highlight-box", default=None, help="Optional normalized u0,v0,u1,v1 highlight rect")
-    p_art.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
+    p_art.add_argument("--style", default="ink", choices=["ink"])
     p_art.add_argument("--size", default="1920x1080")
     p_art.add_argument("--out", required=True)
 

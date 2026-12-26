@@ -1,34 +1,16 @@
 # Channel 2 JSON Schemas (`docs/SCHEMAS.md`)
 
-Canonical JSON structures produced and consumed across the Channel 2 Colored 2D Ink Explainer pipeline. All rules and thresholds defer to `GEMINI.md`, `voice_style.md`, and `visual_style.md`.
+Canonical JSON structures consumed across the streamlined Channel 2 geopolitics explainer pipeline. All rules defer to `GEMINI.md`, `voice_style.md`, and `visual_style.md`.
 
 ---
 
-## 1. Cast Manifest (`projects/<slug>/cast/cast_manifest.json`)
-
-- **Per-Video Dynamic Cast (Optional):** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
-
-```json
-{
-  "leaders": {
-    "envoy_a": {
-      "display_name": "Indian Trade Envoy",
-      "outfit_lock": "charcoal Nehru jacket over crisp white kurta",
-      "appearance_lock": "colored 2D ink explainer style, bold black ink outlines, short salt-and-pepper hair, thin glasses"
-    }
-  }
-}
-```
-
----
-
-## 2. `projects/<slug>/words.json` (Whisper + Script-Aligned Word Timestamps)
+## 1. `projects/<slug>/words.json` (Whisper + Script-Aligned Word Timestamps)
 
 Produced by `tools/run_whisper.py` -> `engine/animlib.py align-words`:
 
 ```json
 {
-  "language": "en",
+  "language": "hi",
   "text": "India paid $41B extra.",
   "words": [
     {"word": "India", "start": 0.10, "end": 0.40, "speaker": "host"},
@@ -41,19 +23,18 @@ Produced by `tools/run_whisper.py` -> `engine/animlib.py align-words`:
 
 ---
 
-## 3. `projects/<slug>/geo_blueprint.json` (Main Renderer Input)
+## 2. `projects/<slug>/geo_blueprint.json` (Main Renderer Input)
 
 Consumed by `tools/anchor_words.py --strict` -> `engine/render_geo.py`.
-Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `"continuous"`.
-(**`"clip"` is hard-banned.**)
+Supported `scenes[].type` values: `"image"`, `"map"`, `"article"`, `"split"`, `"continuous"`.
+(**`"clip"`, `"ai_loop"`, and `"cutout"` are hard-banned / removed.**)
 
 ```json
 {
   "meta": {
     "size": [1920, 1080],
     "fps": 30,
-    "runtime_s": 10.0,
-    "cast_dir": "projects/<slug>/cast"
+    "runtime_s": 10.0
   },
   "scenes": [
     {
@@ -61,7 +42,6 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "at_word": "India",
       "end_word": "extra",
       "type": "map",
-      "style": "ink",
       "headline": "HORMUZ CHOKEPOINT",
       "bbox_start": [35, 5, 105, 45],
       "bbox_end": [50, 8, 95, 38],
@@ -74,38 +54,17 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "id": "s02",
       "start": 2.5,
       "end": 6.0,
-      "type": "cutout",
-      "style": "ink",
+      "type": "image",
       "camera_angle": "eye_level",
-      "plate": "projects/<slug>/plates/port_ink.png",
-      "plate_blur": "auto",
+      "plate": "projects/<slug>/plates/01_hormuz_tanker.png",
+      "plate_blur": 0,
       "camera": {
         "keys": [
           {"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]},
-          {"t": 2.8, "zoom": 1.45, "focus_target": "envoy_a:head", "ease": "ease_in_out_cubic"}
+          {"t": 2.8, "zoom": 1.32, "pan": [0.52, 0.46], "ease": "ease_in_out_cubic"}
         ],
         "handheld": false
       },
-      "actors": [
-        {
-          "id": "envoy_a",
-          "leader": "envoy_a",
-          "x": 0.30,
-          "y": 0.96,
-          "height_frac": 0.74,
-          "enter": "slide_left",
-          "shadow": true,
-          "pose": "explaining",
-          "talk_pose": "explaining_talk",
-          "blink_pose": "explaining_blink",
-          "blink_interval_s": 3.2,
-          "lip_sync": true,
-          "lip_open_s": 0.22,
-          "lip_gap_s": 0.28,
-          "pose_settle_gap_s": 0.25,
-          "torso_emphasis": true
-        }
-      ],
       "stat_card": {"value": "+$41B", "label": "IMPORT BILL", "anchor": "top-right"},
       "fx": [
         {"kind": "pointer_label", "text": "BACKUP ROUTE", "label_pos": [0.60, 0.25], "target_pos": [0.46, 0.48], "start": 0.4, "end": 2.6}
@@ -117,7 +76,6 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "start": 6.0,
       "end": 8.0,
       "type": "article",
-      "style": "ink",
       "source": "Reuters",
       "date": "Dec 20, 2026",
       "screenshot_path": "projects/<slug>/articles/reuters_shipping.png",
@@ -129,7 +87,6 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "start": 8.0,
       "end": 10.0,
       "type": "continuous",
-      "style": "style3",
       "clip_path": "projects/<slug>/inserts/rewind_1987.mp4"
     }
   ],
@@ -137,38 +94,25 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 }
 ```
 
-### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Strict Same-Stance)
-- `lip_sync`: `true` (when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (defaulting to the actor's `leader`).
-- `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for lip-sync (overrides subtitle auto-sync).
-- `lip_open_s` (default `0.22`), `lip_gap_s` (default `0.28`), `pose_settle_gap_s` (default `0.25`) — spaced conversational rhythm with a clean closed-mouth gap between flaps and after pose swaps.
-- `talk_pose` / `blink_pose`: **MUST match the exact same body stance** (e.g., `explaining` -> `explaining_talk` / `explaining_blink`). Auto-checks `<cur_pose>_talk` and `<cur_pose>_blink` ONLY (zero cross-stance fallback; falls back cleanly to `<cur_pose>` if PNG doesn't exist).
-- `blink_times`: `[1.4, 3.6]` or `blink_interval_s`: `3.2` (`blink_dur: 0.12s`).
-- `torso_emphasis`: `true` (default) — subtle `1.5%` feet-locked vertical emphasis pulse on active spoken word beats.
-
-### Optional Creative Intent Fields on `scenes[]` (Soft Guidance Only, NOT Validator-Blocked)
-- `hero_subject`: brief note naming who/what owns the frame (`"truck_driver"`, `"benapole_gate"`, `"hormuz_map"`, `"isro_article"`).
-- `intro_beat`: `true` on a key character's first appearance.
-- `reaction_note`: optional beat intent (`"skeptical -> shocked on 'wait what?'"`) matched to the episode Gear (skip goofy reactions on Gear 4).
-
 ### Key Guardrails Enforced by `render_geo.py --validate-only`
 - `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
-- `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame. *(Use `"style3"` on plate-only / map / article / connector beats unless matching `style3` actor cutouts exist.)*
-- **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 blank-grid `cutout` scene without a `plate` per episode (`>= 4` scenes).
-- **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion are rejected; any `cutout`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
-- **Hard `<= 20.0s` Total Article Cap & Real Screenshots:** Total combined `type: "article"` duration across the entire video MUST be `<= 20.0s`. Every `type: "article"` scene requires a real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.
-- `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
+- `style`: optional `"default"` (default) or `"ink"`.
+- **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 plate-less `image` scene per episode (`>= 4` scenes).
+- **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `image`/`split` scenes `> 2.0s` without active motion are rejected; any `image`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
+- **Hard `<= 20.0s` Total Article Cap & Real Screenshots:** Total combined `type: "article"` duration MUST be `<= 20.0s`. Every `type: "article"` scene requires a real Playwright `screenshot_path`; CLI `--validate-only` verifies referenced files exist on disk.
+- `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop.
 - `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
 
 ---
 
-## 4. `continuous_spec.json` (HyperFrames/GSAP Insert Renderer)
+## 3. `continuous_spec.json` (HyperFrames/GSAP Insert Renderer)
 
 Consumed by `engine/render_continuous.py`.
-Supported templates (`TEMPLATES`): `red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`, `cameo_bubble`, `quote_vs_calendar`.
+Supported templates (`TEMPLATES`): `red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`, `quote_vs_calendar`.
 
 ---
 
-## 5. `projects/<slug>/audio_plan.json` (Master Audio Mix Plan)
+## 4. `projects/<slug>/audio_plan.json` (Master Audio Mix Plan)
 
 Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py` (hard-blocks comedy/meme SFX when `meta.gear == 4`):
 

@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """
-procedural_fx.py - Real OpenCV + NumPy procedural physics, auto subject shallow-DoF blur,
-directional ground shadows, grounded ribcage breathing (zero flag sway), compact outer-temple
-sweat drops, cv2.remap living-background warps, smoke plumes, recoil blasts, split fracture,
-and virtual handheld camera.
+procedural_fx.py - Real OpenCV + NumPy procedural FX: explicit plate blur, cv2.remap living-
+background warps, ambient motes, smoke plumes, recoil blasts, and virtual handheld camera.
 """
 import math
 import cv2
@@ -65,29 +63,14 @@ def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: 
 # =====================================================================
 # 0. AUTO CHARACTER SHALLOW-DoF BLUR, GROUNDED BREATHING & SHADOWS
 # =====================================================================
-def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict]) -> np.ndarray:
-    """
-    Auto Shallow Depth-of-Field Blur:
-      - Character visible in frame (leader or role='character') -> shallow-DoF DSLR bokeh blur (sigma=4.8px).
-      - No character in frame (establishing, vehicle, map) -> 100% sharp background plate.
-    Override per scene via scene["plate_blur"]: "auto" | 0 | float sigma.
-    """
-    blur_cfg = scene.get("plate_blur", "auto")
+def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict] | None = None) -> np.ndarray:
+    """Optional Gaussian background blur controlled by scene["plate_blur"] (default 0 / sharp)."""
+    blur_cfg = scene.get("plate_blur", 0)
     if isinstance(blur_cfg, bool):
         sigma = 0.0
     elif isinstance(blur_cfg, str):
         norm = blur_cfg.strip().lower()
-        if norm == "auto":
-            has_character = any(
-                isinstance(a, dict)
-                and (
-                    a.get("role") in ("character", "character_head")
-                    or bool(a.get("leader"))
-                )
-                for a in (active_actors or [])
-            )
-            sigma = 4.8 if has_character else 0.0
-        elif norm in ("none", "off", "false", "no", "disabled", ""):
+        if norm in ("auto", "none", "off", "false", "no", "disabled", ""):
             sigma = 0.0
         else:
             sigma = max(0.0, float(norm))

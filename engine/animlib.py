@@ -1191,7 +1191,7 @@ _SCALE_WORDS = {"hundred": 100, "thousand": 1000, "million": 1000000, "billion":
 
 
 def _clean_tok(s):
-    return re.sub(r"[^a-z0-9]", "", s.lower())
+    return re.sub(r"[^a-z0-9\u0900-\u0963\u0966-\u097f]", "", s.lower())
 
 
 def _eval_int_words(tokens):
@@ -1658,11 +1658,11 @@ def derive_events(bp):
         hl_words = sub.get("highlight_words") or ([] if not sub.get("accent_word") else [sub["accent_word"]])
         if hl_words:
             dur_sub = max(0.2, sub["end"] - sub["start"])
-            hl_norm = {re.sub(r"[^a-z0-9]", "", tok.lower()) for hw in hl_words if hw for tok in str(hw).split()} - {""}
+            hl_norm = {_clean_tok(tok) for hw in hl_words if hw for tok in str(hw).split()} - {""}
             cue_t = sub["start"]
             if hl_norm and sub.get("words"):
                 for wobj in sub["words"]:
-                    if re.sub(r"[^a-z0-9]", "", str(wobj.get("word", "")).lower()) in hl_norm:
+                    if _clean_tok(str(wobj.get("word", ""))) in hl_norm:
                         cue_t = float(wobj.get("start", sub["start"]))
                         break
             label = " ".join(str(hw) for hw in hl_words)

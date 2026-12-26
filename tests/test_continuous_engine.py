@@ -36,7 +36,7 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             highlights={"IND": "#f59e0b", "IRN": "#ef4444"},
             routes=[{"from": [56.3, 26.6], "to": [69.8, 22.5], "color": "#ffe619", "id": "r1"}],
             pins=[{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}, {"lon": 77.2, "lat": 28.6, "label": "New Delhi"}],
-            style="style3",
+            style="ink",
         )
         self.assertIn('data-iso="IND"', bundle["svg"])
         self.assertIn('id="r1"', bundle["svg"])
@@ -51,7 +51,7 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
 
     def test_india_map_edge_cases(self):
         # Empty highlights/routes/pins still highlights IND by default
-        b = india_map.build_map_svg_bundle([50, 0, 100, 40], width=640, height=360, style="style1")
+        b = india_map.build_map_svg_bundle([50, 0, 100, 40], width=640, height=360, style="ink")
         self.assertIn('data-iso="IND"', b["svg"])
         self.assertEqual(b["routes_xy"], [])
         self.assertEqual(b["pins_xy"], [])
@@ -62,20 +62,21 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             india_map.validate_bbox([10, 40, 50, 10])  # lat1 <= lat0
         with self.assertRaises(ValueError):
             india_map.validate_bbox([0, 0, 200, 10])   # out of bounds
-        with self.assertRaises(ValueError):
-            india_map.build_map_svg_bundle([50, 0, 100, 40], style="bad_style")
+        for bad_st in ("bad_style", "dslr", "style1", "style2", "style3"):
+            with self.assertRaises(ValueError):
+                india_map.build_map_svg_bundle([50, 0, 100, 40], style=bad_st)
 
-    def test_templates_registry_has_all_7_required(self):
+    def test_templates_registry_has_all_6_required(self):
         expected = {
             "red_bar_slit",
             "orb_color_flood",
             "portal_rewind",
             "line_to_route",
             "india_map_camera",
-            "cameo_bubble",
             "quote_vs_calendar",
         }
         self.assertEqual(set(render_continuous.TEMPLATES.keys()), expected)
+        self.assertNotIn("cameo_bubble", render_continuous.TEMPLATES)
         self.assertNotIn("vox_paper_receipt", render_continuous.TEMPLATES)
 
     def test_validator_blocks_policy_violations_and_bad_inputs(self):
@@ -87,17 +88,17 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             ("leader_audio", {"template": "leader_audio", "duration_s": 2.0}),
             ("unknown", {"template": "magic_spin", "duration_s": 2.0}),
             ("bad_style", {"template": "red_bar_slit", "style": "style9", "duration_s": 2.0}),
+            ("legacy_style1", {"template": "red_bar_slit", "style": "style1", "duration_s": 2.0}),
+            ("legacy_style2", {"template": "red_bar_slit", "style": "style2", "duration_s": 2.0}),
+            ("legacy_style3", {"template": "red_bar_slit", "style": "style3", "duration_s": 2.0}),
+            ("legacy_dslr", {"template": "red_bar_slit", "style": "dslr", "duration_s": 2.0}),
             ("style_none", {"template": "red_bar_slit", "style": None, "duration_s": 2.0}),
-            ("style_mix", {"template": "red_bar_slit", "style": "style1", "actor_style": "style3", "duration_s": 2.0}),
+            ("removed_cameo_bubble", {"template": "cameo_bubble", "speaker": "skeptic", "text": "Oops!", "duration_s": 2.0}),
             ("dropped_vox_receipt", {"template": "vox_paper_receipt", "source": "Reuters", "headline": "X", "duration_s": 2.0}),
             ("center_card_anchor", {"template": "india_map_camera", "card_anchor": "center", "duration_s": 2.0}),
             ("qvc_missing_fields", {"template": "quote_vs_calendar", "quote_source": "Reuters", "duration_s": 2.0}),
-            ("gear4_gag", {"template": "cameo_bubble", "gear": 4, "gag": True, "speaker": "skeptic", "text": "Oops!", "duration_s": 2.0}),
-            ("gear_str", {"meta": {"gear": "four"}, "template": "cameo_bubble", "speaker": "skeptic", "text": "x", "duration_s": 2.0}),
-            ("gear_none", {"meta": {"gear": None}, "template": "cameo_bubble", "speaker": "skeptic", "text": "x", "duration_s": 2.0}),
-            ("beat_gear_str", {"template": "cameo_bubble", "gear": "high", "speaker": "skeptic", "text": "x", "duration_s": 2.0}),
-            ("deepfake_speaker", {"template": "cameo_bubble", "speaker": "deepfake_pm", "text": "Hi", "duration_s": 2.0}),
-            ("real_leader_audio", {"template": "cameo_bubble", "speaker": "real_leader_audio", "text": "Hi", "duration_s": 2.0}),
+            ("gear_str", {"meta": {"gear": "four"}, "template": "red_bar_slit", "duration_s": 2.0}),
+            ("gear_none", {"meta": {"gear": None}, "template": "red_bar_slit", "duration_s": 2.0}),
             ("rewind_same_year", {"template": "portal_rewind", "from_year": 2026, "to_year": 2026, "duration_s": 2.0}),
             ("rewind_none_year", {"template": "portal_rewind", "from_year": None, "to_year": 1990, "duration_s": 2.0}),
             ("odd_size", {"meta": {"size": [641, 360]}, "template": "red_bar_slit", "duration_s": 2.0}),
@@ -120,18 +121,14 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
         with self.assertRaises(ValueError):
             render_continuous.build_html({"template": "red_bar_slit", "duration_s": 1.0}, width=641, height=360)
 
-    def test_sanitization_initials_centroid_and_graticule(self):
-        self.assertEqual(render_continuous._speaker_initials("viewer_skeptic"), "VS")
-        self.assertEqual(render_continuous._speaker_initials("skeptic"), "SK")
-        self.assertEqual(render_continuous._speaker_initials("host"), "HO")
-
+    def test_sanitization_centroid_and_graticule(self):
         # Non-finite route coords raise ValueError instead of emitting Mnan SVG
         with self.assertRaises(ValueError):
             india_map.build_map_svg_bundle([50, 0, 90, 30], routes=[{"from": [float("nan"), 20], "to": [70, 20]}])
 
         # Malicious/spaced route ID is sanitized consistently in SVG and JS
         h, _ = render_continuous.build_html({
-            "meta": {"size": [640, 360], "fps": 15, "style": "style3"},
+            "meta": {"size": [640, 360], "fps": 15, "style": "default"},
             "template": "india_map_camera",
             "duration_s": 1.5,
             "routes": [{"id": 'a");alert(1);//', "from": [56.3, 26.6], "to": [70.0, 22.5]}],
@@ -149,7 +146,7 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             base = Path(td)
             cache = base / "cache"
             cache.mkdir()
-            sp = {"meta": {"size": [320, 180], "fps": 10, "style": "style1"}, "template": "cameo_bubble", "speaker": "viewer_skeptic", "text": "Hi", "duration_s": 0.3}
+            sp = {"meta": {"size": [320, 180], "fps": 10, "style": "default"}, "template": "red_bar_slit", "hero": "TEST", "strike_text": "OLD", "payoff_text": "NEW", "duration_s": 0.3}
             ck = render_continuous._cache_key({"spec": sp, "w": 320, "h": 180, "fps": 10, "q": 92})
             corrupt = cache / f"seq_{ck}.mp4"
             corrupt.write_bytes(b"GARBAGE" * 300)
@@ -169,10 +166,10 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
 
             # Non-contiguous gap rejected cleanly in chunked mode
             sp_gap = {
-                "meta": {"size": [320, 180], "fps": 10, "style": "style1"},
+                "meta": {"size": [320, 180], "fps": 10, "style": "default"},
                 "beats": [
-                    {"id": "a", "template": "cameo_bubble", "start": 0.0, "end": 0.4, "speaker": "s", "text": "A"},
-                    {"id": "b", "template": "cameo_bubble", "start": 1.4, "end": 1.8, "speaker": "s", "text": "B"},
+                    {"id": "a", "template": "red_bar_slit", "start": 0.0, "end": 0.4, "hero": "A"},
+                    {"id": "b", "template": "red_bar_slit", "start": 1.4, "end": 1.8, "hero": "B"},
                 ],
             }
             with self.assertRaises(ValueError):
@@ -197,26 +194,26 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
 
     def test_build_html_is_offline_and_escapes_user_text(self):
         spec = {
-            "meta": {"size": [1280, 720], "fps": 30, "style": "style3"},
+            "meta": {"size": [1280, 720], "fps": 30, "style": "default"},
             "beats": [
                 {
-                    "id": "b1", "template": "red_bar_slit", "duration_s": 2.0, "style": "style3",
+                    "id": "b1", "template": "red_bar_slit", "duration_s": 2.0,
                     "kicker": "TEST <TAG>", "hero": "HORMUZ & OIL", "strike_text": "CLOSED?", "payoff_text": "OPEN.",
                 },
                 {
-                    "id": "b2", "template": "india_map_camera", "duration_s": 2.5, "style": "style3",
+                    "id": "b2", "template": "india_map_camera", "duration_s": 2.5,
                     "transition": "red_bar_slit", "bbox": [32, 2, 96, 38],
                     "highlights": {"IND": "#f59e0b", "IRN": "#ef4444"},
                     "pins": [{"lon": 56.3, "lat": 26.6, "label": "Hormuz"}],
                     "hud": {"prefix": "+$", "value": 41, "suffix": "B", "label": "A & B"},
                 },
                 {
-                    "id": "b3", "template": "cameo_bubble", "duration_s": 2.0, "style": "style1",
-                    "transition": "orb_color_flood", "speaker": "viewer_skeptic", "text": "Wait — <really>?",
-                    "variant": "thought", "gear": 2,
+                    "id": "b3", "template": "orb_color_flood", "duration_s": 2.0,
+                    "transition": "orb_color_flood", "kicker": "RECEIPT", "headline": "Wait — <really>?",
+                    "highlight": "Wait",
                 },
                 {
-                    "id": "b4", "template": "quote_vs_calendar", "duration_s": 2.5, "style": "style1",
+                    "id": "b4", "template": "quote_vs_calendar", "duration_s": 2.5,
                     "transition": "fade",
                     "quote_date": "JAN 2025", "quote_text": "Prices will fall.", "quote_source": "Official Briefing",
                     "reality_date": "DEC 2026", "reality_stat": "+$41B", "reality_text": "Extra import bill paid.",
@@ -238,7 +235,9 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
         self.assertIn("window.__seekFrame", html_doc)
         self.assertIn("window.__hyperframes", html_doc)
         self.assertIn("TEST &lt;TAG&gt;", html_doc)
-        self.assertIn("Wait — &lt;really&gt;?", html_doc)
+        self.assertIn('class="ch2-hl">Wait</span> — &lt;really&gt;?', html_doc)
+        self.assertNotIn("7dd3fc", html_doc.lower())
+        self.assertNotIn("active-cameo", html_doc)
         self.assertIn('data-iso="IND"', html_doc)
 
     def test_end_to_end_playwright_render_cache_and_render_geo_integration(self):
@@ -248,15 +247,14 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             out1 = td / "insert_1.mp4"
             out2 = td / "insert_2.mp4"
             spec = {
-                "meta": {"size": [640, 360], "fps": 15, "style": "style1"},
+                "meta": {"size": [640, 360], "fps": 15, "style": "default"},
                 "beats": [
                     {
-                        "id": "cb", "template": "cameo_bubble", "duration_s": 0.6, "style": "style1",
-                        "speaker": "viewer_skeptic", "tone": "puzzled", "text": "Wait, who pays?",
-                        "variant": "speech", "gear": 2,
+                        "id": "rb", "template": "red_bar_slit", "duration_s": 0.6,
+                        "kicker": "REALITY", "hero": "WHO PAYS?", "strike_text": "HYPE", "payoff_text": "FACTS",
                     },
                     {
-                        "id": "oc", "template": "orb_color_flood", "duration_s": 0.6, "style": "style1",
+                        "id": "oc", "template": "orb_color_flood", "duration_s": 0.6,
                         "kicker": "TEST RECORD", "headline": "Shipping Risk Tax",
                         "body": "Crude jumped +$38B on risk.", "highlight": "Shipping Risk Tax",
                     },
@@ -288,7 +286,7 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 1.2},
                 "scenes": [
-                    {"id": "c1", "start": 0.0, "end": 1.2, "type": "continuous", "style": "style1", "clip_path": str(out1)},
+                    {"id": "c1", "start": 0.0, "end": 1.2, "type": "continuous", "clip_path": str(out1)},
                 ],
                 "subtitles": [
                     {"start": 0.05, "end": 1.1, "words": [{"word": "WHO", "start": 0.05, "end": 0.5, "speaker": "viewer_skeptic"}, {"word": "PAYS?", "start": 0.5, "end": 1.1, "speaker": "viewer_skeptic"}]},
@@ -301,8 +299,43 @@ class TestIndiaMapAndContinuousEngine(unittest.TestCase):
             self.assertGreater(merged.stat().st_size, 3000)
 
             # Missing continuous clip_path & continuous_spec fails validation
-            bad_bp = {"meta": {"size": [640, 360], "fps": 15}, "scenes": [{"id": "c2", "start": 0.0, "end": 1.0, "type": "continuous", "style": "style1"}]}
+            bad_bp = {"meta": {"size": [640, 360], "fps": 15}, "scenes": [{"id": "c2", "start": 0.0, "end": 1.0, "type": "continuous"}]}
             self.assertTrue(len(render_geo.validate_blueprint(bad_bp)) > 0)
+
+    def test_capture_html_to_mp4_does_not_mask_playwright_exception(self):
+        from unittest import mock
+
+        class _FakePipe:
+            def __init__(self, data: bytes = b""):
+                self.closed = False
+                self._data = data
+            def close(self):
+                self.closed = True
+            def read(self):
+                return self._data
+
+        class _FakeProc:
+            def __init__(self, *a, **kw):
+                self.stdin = _FakePipe()
+                self.stderr = _FakePipe(b"zero frames")
+            def wait(self):
+                return 4294967274
+
+        class _BrokenPW:
+            def __enter__(self):
+                raise RuntimeError("pw_root_launch_error")
+            def __exit__(self, *a):
+                return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            html_p = td / "index.html"
+            html_p.write_text("<html></html>", encoding="utf-8")
+            with mock.patch("subprocess.Popen", _FakeProc), mock.patch("playwright.sync_api.sync_playwright", _BrokenPW):
+                with self.assertRaises(RuntimeError) as ctx:
+                    render_continuous._capture_html_to_mp4(html_p, td / "out.mp4", 320, 180, 10, 0.5)
+            self.assertIn("pw_root_launch_error", str(ctx.exception))
+            self.assertNotIn("FFmpeg encode failed", str(ctx.exception))
 
 
 if __name__ == "__main__":

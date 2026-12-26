@@ -4,6 +4,7 @@ lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2 (Hingl
 
 Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
+     Exempts weapon/platform designations (e.g., S-400, F-35, J-10CE) and consecutive fiscal years (e.g., 2024-25).
   2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, greeting fluff,
      and lazy meta-signposting ("asli twist yeh...", "asli shock yeh...").
   3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
@@ -25,8 +26,42 @@ WPM_MIN = 108.0
 WPM_MAX = 120.0
 WPM_MID = 114.0
 
+_MONTH_RE = r"(?:Jan(?:uary|\.)?|Feb(?:ruary|\.)?|Mar(?:ch|\.)?|Apr(?:il|\.)?|May|Jun(?:e|\.)?|Jul(?:y|\.)?|Aug(?:ust|\.)?|Sep(?:t(?:ember|\.)?|\.)?|Oct(?:ober|\.)?|Nov(?:ember|\.)?|Dec(?:ember|\.)?)"
+_MONTH_ABBR_DOT_RE = re.compile(
+    r"\b(Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.(?=\s+\d{1,2}\b)",
+    re.IGNORECASE,
+)
+_FISCAL_YEAR_RE = re.compile(
+    r"\b(?:FY\s*)?((?:19|20)\d{2})\s*[–—-]\s*((?:19|20)\d{2}|\d{2})(?!\s*[–—-]\s*\d)\b",
+    re.IGNORECASE,
+)
+_WEAPON_DESIGNATION_RE = re.compile(
+    r"\b(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b)"
+    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*\b"
+)
+
+
+def _strip_exempt_number_tokens(sent: str) -> str:
+    """Exempt weapon/platform designations (S-400, F-35, J-10CE) and consecutive fiscal years (2024-25)."""
+    def _fiscal_repl(m: re.Match[str]) -> str:
+        y1 = int(m.group(1))
+        y2_s = m.group(2)
+        if len(y2_s) == 2:
+            return " " if int(y2_s) == (y1 + 1) % 100 else m.group(0)
+        return " " if int(y2_s) == y1 + 1 else m.group(0)
+
+    cleaned = _FISCAL_YEAR_RE.sub(_fiscal_repl, sent)
+    cleaned = _WEAPON_DESIGNATION_RE.sub(" ", cleaned)
+    return cleaned
 NUM_TOKEN_RE = re.compile(
-    r"(?:[$€£¥₹]\s*\d[\d,.]*\s*[BMKTbmkt]?|\b\d[\d,.]*\s*(?:%|percent|billion|million|thousand|trillion|crore|lakh)\b|\b(?:1[89]\d{2}|20\d{2})\b|\b\d+(?:\.\d+)?\b)",
+    rf"(?:\b{_MONTH_RE}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+(?:1[89]\d{{2}}|20\d{{2}})\b"
+    rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_RE},?\s+(?:1[89]\d{{2}}|20\d{{2}})\b"
+    r"|\b(?:1[89]\d{2}|20\d{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b"
+    r"|\b(?:(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01]))/(?:1[89]\d{2}|20\d{2})\b"
+    r"|[$€£¥₹]\s*\d[\d,.]*\s*[BMKTbmkt]?"
+    r"|\b\d[\d,.]*\s*(?:%|percent|billion|million|thousand|trillion|crore|lakh)\b"
+    r"|\b(?:1[89]\d{2}|20\d{2})\b"
+    r"|\b\d+(?:\.\d+)?\b)",
     re.IGNORECASE,
 )
 BANNED_OPENER_RE = re.compile(
@@ -126,10 +161,11 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
             )
 
     for lineno, line in spoken_lines:
-        sentences = [seg.strip() for seg in re.split(r"(?<=[.!?])\s+", line) if seg.strip()]
+        norm_line = _MONTH_ABBR_DOT_RE.sub("\\1\x00", line)
+        sentences = [seg.replace("\x00", ".").strip() for seg in re.split(r"(?<=[.!?])\s+", norm_line) if seg.strip()]
         for sent in sentences:
-            nums = NUM_TOKEN_RE.findall(sent)
-            if len(nums) >= 3:
+            nums = NUM_TOKEN_RE.findall(_strip_exempt_number_tokens(sent))
+            if len(nums) >= 2:
                 errs.append(
                     f"Line {lineno}: Anti-Fact-Dump violation ({len(nums)} numbers/dates in one spoken sentence: {nums}). "
                     "Move extra breakdown onto visual cards and keep spoken voice to 1 headline number per breath."

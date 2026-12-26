@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-_NORM_RE = re.compile(r"[^a-z0-9₹$%]+")
+_NORM_RE = re.compile(r"[^a-z0-9\u0900-\u0963\u0966-\u097f₹$%]+")
 
 
 def _norm(s: str) -> str:

@@ -6,7 +6,7 @@ Strictly reuses data/world_countries_ind_10m.geojson via map_engine.load_countri
 so Aksai Chin, Shaksgam Valley, PoK (Azad Kashmir & Gilgit-Baltistan), and Siachen Glacier
 always stay strictly inside India (IND). Never fetches online map tiles or HyperFrames' built-in world-map.
 
-Supports "ink" (Colored 2D Ink Explainer default), "style1", and "style3" themes, plus
+Uses a single unified "ink" editorial theme, plus
 intelligent straight-by-default & IND-sovereign route geometry (domestic IND->IND routes never
 bulge across Pakistan).
 
@@ -58,30 +58,6 @@ SVG_THEMES: dict[str, dict[str, str]] = {
         "highlight_stroke": "#111111",
         "label": "#111111",
         "label_stroke": "#ffffff",
-    },
-    "style1": {
-        "ocean_a": "#1e3048",
-        "ocean_b": "#0d1624",
-        "grid": "rgba(148, 163, 184, 0.14)",
-        "land": "#26364d",
-        "border": "#48607e",
-        "india_default": "#f59e0b",
-        "india_stroke": "#fef3c7",
-        "highlight_stroke": "#f8fafc",
-        "label": "#f8fafc",
-        "label_stroke": "#0b1220",
-    },
-    "style3": {
-        "ocean_a": "#152339",
-        "ocean_b": "#070c16",
-        "grid": "rgba(148, 163, 184, 0.10)",
-        "land": "#172030",
-        "border": "#2c3a4f",
-        "india_default": "#f59e0b",
-        "india_stroke": "#fef3c7",
-        "highlight_stroke": "#f8fafc",
-        "label": "#fff0d2",
-        "label_stroke": "#070a12",
     },
 }
 
@@ -317,7 +293,7 @@ def build_map_svg_bundle(
 ) -> dict[str, Any]:
     """Build an offline India-POV SVG map bundle ready to drop into HyperFrames/GSAP HTML."""
     if style not in SVG_THEMES:
-        raise ValueError(f"Unsupported map style '{style}' (expected 'ink', 'style1', or 'style3').")
+        raise ValueError(f"Unsupported map style '{style}' (expected 'ink').")
     width = int(width)
     height = int(height)
     if width <= 0 or height <= 0:
@@ -572,7 +548,7 @@ def main() -> int:
     p_svg.add_argument("--bbox", default="34,2,96,39", help="lon0,lat0,lon1,lat1")
     p_svg.add_argument("--size", default="1920x1080")
     p_svg.add_argument("--highlight", default="IND:#F59E0B", help="IND:#F59E0B,IRN:#EF4444")
-    p_svg.add_argument("--style", default="ink", choices=["ink", "style1", "style3"])
+    p_svg.add_argument("--style", default="ink", choices=["ink"])
     p_svg.add_argument("--simplify-px", type=float, default=2.0)
     p_svg.add_argument("--out", required=True)
 

@@ -23,20 +23,60 @@ import json
 import re
 from pathlib import Path
 
-SPECIAL_CUE_RE = re.compile(
-    r"^\s*\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:(.*)\]\s*$",
-    re.IGNORECASE,
+SPECIAL_TAG_PREFIX_RE = re.compile(
+    r"^\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:(.*)\]$",
+    re.IGNORECASE | re.DOTALL,
 )
-INLINE_SPECIAL_RE = re.compile(
-    r"\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:[^\]]+\]",
-    re.IGNORECASE,
-)
-ANY_TAG_RE = re.compile(r"\[[^\]]+\]")
 
 
 def _normalize_kind(raw_kind: str) -> str:
     kind = raw_kind.upper()
     return "HYPERFRAME" if kind == "MOTION" else kind
+
+
+def _parse_line_tags(line: str) -> tuple[list[tuple[str, str]], str]:
+    """Extract balanced [...] tags (supporting nested brackets like bbox=[60,-5,135,45]).
+
+    Returns (special_cues, spoken_clean) where special_cues is a list of (kind, normalized_tag).
+    Unmatched '[' characters are preserved verbatim as plain text.
+    """
+    special_cues: list[tuple[str, str]] = []
+    spoken_parts: list[str] = []
+    pos = 0
+    n = len(line)
+    while pos < n:
+        open_idx = line.find("[", pos)
+        if open_idx == -1:
+            spoken_parts.append(line[pos:])
+            break
+        spoken_parts.append(line[pos:open_idx])
+        depth = 0
+        close_idx = -1
+        for idx in range(open_idx, n):
+            ch = line[idx]
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    close_idx = idx
+                    break
+        if close_idx == -1:
+            if not re.match(r"^\[(?:MAP|HYPERFRAME|MOTION|ARTICLE)\s*:", line[open_idx:], re.IGNORECASE):
+                spoken_parts.append("[")
+                pos = open_idx + 1
+                continue
+            spoken_parts.append(line[open_idx:])
+            break
+        tag = line[open_idx : close_idx + 1]
+        m_sp = SPECIAL_TAG_PREFIX_RE.match(tag)
+        if m_sp:
+            cue_kind = _normalize_kind(m_sp.group(1))
+            cue_detail = m_sp.group(2).strip()
+            special_cues.append((cue_kind, f"[{cue_kind}: {cue_detail}]"))
+        pos = close_idx + 1
+    spoken_clean = re.sub(r"\s+", " ", "".join(spoken_parts)).strip()
+    return special_cues, spoken_clean
 
 
 def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
@@ -50,6 +90,7 @@ def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
       - A spoken line containing one or more inline [MAP: ...], [HYPERFRAME: ...],
         [MOTION: ...], or [ARTICLE: ...] tags is also omitted from script_for_flow.txt and
         every pending/inline cue is logged in order.
+      - Nested brackets inside cue tags (e.g. [MAP: bbox=[60,-5,135,45]]) are parsed cleanly.
       - Any trailing standalone cues at EOF with no following spoken line are preserved in
         special_visual_entries with an empty spoken_line rather than silently dropped.
       - All other spoken lines have [HOST] / bracket tags stripped and are kept in order.
@@ -63,22 +104,13 @@ def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
         if not s or s.startswith("#"):
             continue
 
-        m_cue = SPECIAL_CUE_RE.match(s)
-        if m_cue:
-            cue_kind = _normalize_kind(m_cue.group(1))
-            cue_detail = m_cue.group(2).strip()
-            pending_cues.append((cue_kind, f"[{cue_kind}: {cue_detail}]", lineno))
-            continue
-
-        inline_matches = list(INLINE_SPECIAL_RE.finditer(s))
-        spoken_clean = re.sub(r"\s+", " ", ANY_TAG_RE.sub("", s)).strip()
+        line_cues, spoken_clean = _parse_line_tags(s)
         if not spoken_clean:
-            for m_inline in inline_matches:
-                cue_kind = _normalize_kind(m_inline.group(1))
-                pending_cues.append((cue_kind, m_inline.group(0), lineno))
+            for cue_kind, cue_text in line_cues:
+                pending_cues.append((cue_kind, cue_text, lineno))
             continue
 
-        if pending_cues or inline_matches:
+        if pending_cues or line_cues:
             for cue_kind, cue_text, cue_lineno in pending_cues:
                 special_entries.append({
                     "line": lineno,
@@ -89,12 +121,11 @@ def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
                 })
             pending_cues.clear()
 
-            for m_inline in inline_matches:
-                cue_kind = _normalize_kind(m_inline.group(1))
+            for cue_kind, cue_text in line_cues:
                 special_entries.append({
                     "line": lineno,
                     "kind": cue_kind,
-                    "cue": m_inline.group(0),
+                    "cue": cue_text,
                     "spoken_line": spoken_clean,
                 })
             continue

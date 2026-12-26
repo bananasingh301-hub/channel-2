@@ -1,7 +1,7 @@
 {
   "description": "Channel 2 Geopolitics Competitor Velocity Radar watchlist. Used ONLY to detect proven high-velocity topics & angles (never to paraphrase/clone transcripts).",
   "outlier_vph_multiplier": 1.6,
-  "max_age_hours": 72,
+  "max_age_hours": 36,
   "channels": [
     {
       "name": "Adda247 Skills (Prashant Dhawan)",

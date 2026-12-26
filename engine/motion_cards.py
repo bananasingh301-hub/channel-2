@@ -15,7 +15,6 @@ and comic reaction micro-FX pinned to character heads (ZERO legacy top-level `st
      - ink_markup    : Standalone animated red ink circle, underline, strikethrough, x_mark, prohibition, rubber_stamp, or starburst.
      - vs_split      : Bold split-screen comparison card (A vs B) with solid studio panels.
      - flip_counter  : Split-flap / odometer / year / dollar counter (including borderless mode).
-     - comic_bubble  : Speech or thought bubble pinned above an actor (attach_to) or at pos.
 
   2. fx[] extensions:
      - comic_fx      : Vector-crisp micro-gags pinned to any head/actor (sweat_drops, cry_streams,
@@ -58,7 +57,6 @@ CARD_KINDS = {
     "ink_markup",
     "vs_split",
     "flip_counter",
-    "comic_bubble",
 }
 PAPER_RGBA = (252, 252, 250, 252)
 WHITE_RGBA = (255, 255, 255, 254)
@@ -636,142 +634,6 @@ def _draw_flip_counter(canvas, card, local_t, font_path, W, H):
     blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
 
 
-def _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
-    t0 = float(card.get("at", 0.0))
-    dur = max(0.25, float(card.get("dur", 1.5)))
-    t_end = t0 + dur
-    tau = local_t - t0
-    if tau < 0.0 or local_t > t_end:
-        return
-
-    ex_a, ex_s = _exit_alpha_scale(local_t, t0, t_end)
-    pop_s = pop_overshoot(tau, 0.15)
-    alpha = c01(tau / 0.05) * ex_a
-    if alpha <= 0.01 or pop_s <= 0.02:
-        return
-
-    portrait = H > W
-    bstyle = card.get("style", "thought")
-    text = str(card.get("text") or "").strip()
-    icons = card.get("icons") or []
-
-    w_frac = float(card.get("width_frac", 0.54 if portrait else 0.28))
-    bw_px = max(140, int(round(W * w_frac)))
-    bh_px = max(86, int(round(bw_px * float(card.get("aspect_h", 0.44 if (text and not icons) else 0.56)))))
-    tail_h = max(20, int(round(bh_px * 0.24)))
-    margin = 12
-    total_w = bw_px + margin * 2
-    total_h = bh_px + tail_h + margin * 2
-
-    im = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im, "RGBA")
-    box = [margin, margin, margin + bw_px, margin + bh_px]
-    rad = max(20, int(round(min(bw_px, bh_px) * 0.35)))
-    stroke_w = max(3, int(round(bw_px * 0.014)))
-
-    _draw_shadow_box(im, box, radius=rad, offset=5)
-    d.rounded_rectangle(box, radius=rad, fill=WHITE_RGBA, outline=INK_RGBA, width=stroke_w)
-
-    tail_side = card.get("tail", "left")
-    tx = margin + int(bw_px * (0.28 if tail_side == "left" else 0.72 if tail_side == "right" else 0.50))
-    if bstyle == "thought":
-        r1 = max(6, int(tail_h * 0.28))
-        r2 = max(4, int(tail_h * 0.16))
-        d.ellipse([tx - r1, margin + bh_px + 2, tx + r1, margin + bh_px + 2 + 2 * r1], fill=WHITE_RGBA, outline=INK_RGBA, width=stroke_w)
-        tx2 = tx - r1 if tail_side == "left" else (tx + r1 if tail_side == "right" else tx)
-        d.ellipse([tx2 - r2, margin + bh_px + 2 * r1 + 4, tx2 + r2, margin + bh_px + 2 * r1 + 4 + 2 * r2], fill=WHITE_RGBA, outline=INK_RGBA, width=stroke_w)
-    else:
-        tip_x = tx - int(tail_h * 0.45) if tail_side == "left" else (tx + int(tail_h * 0.45) if tail_side == "right" else tx)
-        poly = [(tx - 10, margin + bh_px - 2), (tx + 10, margin + bh_px - 2), (tip_x, margin + bh_px + tail_h - 2)]
-        d.polygon(poly, fill=WHITE_RGBA, outline=INK_RGBA)
-        d.line([(tx - 8, margin + bh_px - 1), (tx + 8, margin + bh_px - 1)], fill=WHITE_RGBA, width=stroke_w + 2)
-
-    if text:
-        t_px = max(16, int(round(bh_px * (0.34 if not icons else 0.22))))
-        f_txt = get_font(card.get("font") or font_path, t_px)
-        while f_txt.getlength(text) > bw_px * 0.84 and t_px > 13:
-            t_px = int(t_px * 0.88)
-            f_txt = get_font(card.get("font") or font_path, t_px)
-        tw = f_txt.getlength(text)
-        ty = margin + (bh_px - t_px) / 2.0 - 2 if not icons else margin + int(bh_px * 0.12)
-        t_col = hex2rgb(card["text_color"]) + (255,) if card.get("text_color") else INK_RGBA
-        d.text((margin + (bw_px - tw) / 2.0, ty), text, font=f_txt, fill=t_col)
-
-    pm = premult(np.array(im))
-
-    if icons:
-        n_ic = len(icons)
-        ic_y_frac = 0.62 if text else 0.50
-        max_ic_h = bh_px * (0.50 if text else 0.66)
-        max_ic_w = (bw_px * 0.82) / max(n_ic, 1)
-        for idx_i, ic in enumerate(icons):
-            ic_at = float(ic.get("at", idx_i * 0.22))
-            ic_tau = tau - ic_at
-            if ic_tau < 0.0:
-                continue
-            ic_sc = pop_overshoot(ic_tau, 0.15)
-            if ic_sc <= 0.02:
-                continue
-            slot_x = margin + bw_px * ((idx_i + 0.5) / n_ic)
-            slot_y = margin + bh_px * ic_y_frac
-            sym = ic.get("symbol")
-            if sym:
-                sym = str(sym).lower()
-                s_sz = int(min(max_ic_w, max_ic_h) * 0.72 * ic_sc)
-                if s_sz >= 8:
-                    sim = Image.new("RGBA", (s_sz * 2, s_sz * 2), (0, 0, 0, 0))
-                    sd = ImageDraw.Draw(sim, "RGBA")
-                    scol = hex2rgb(ic.get("color") or "#D32F2F") + (255,)
-                    c0 = s_sz
-                    r0 = int(s_sz * 0.45)
-                    sw0 = max(4, int(s_sz * 0.16))
-                    if sym == "arrow":
-                        sd.line([(c0 - r0, c0), (c0 + int(r0 * 0.65), c0)], fill=scol, width=sw0)
-                        sd.polygon([(c0 + r0, c0), (c0 + int(r0 * 0.2), c0 - int(r0 * 0.6)), (c0 + int(r0 * 0.2), c0 + int(r0 * 0.6))], fill=scol)
-                    elif sym == "x":
-                        sd.line([(c0 - r0, c0 - r0), (c0 + r0, c0 + r0)], fill=scol, width=sw0)
-                        sd.line([(c0 + r0, c0 - r0), (c0 - r0, c0 + r0)], fill=scol, width=sw0)
-                    elif sym == "plus":
-                        sd.line([(c0 - r0, c0), (c0 + r0, c0)], fill=scol, width=sw0)
-                        sd.line([(c0, c0 - r0), (c0, c0 + r0)], fill=scol, width=sw0)
-                    elif sym == "equals":
-                        sd.line([(c0 - r0, c0 - int(r0 * 0.35)), (c0 + r0, c0 - int(r0 * 0.35))], fill=scol, width=sw0)
-                        sd.line([(c0 - r0, c0 + int(r0 * 0.35)), (c0 + r0, c0 + int(r0 * 0.35))], fill=scol, width=sw0)
-                    elif sym == "check":
-                        sd.line([(c0 - r0, c0), (c0 - int(r0 * 0.2), c0 + int(r0 * 0.7)), (c0 + r0, c0 - int(r0 * 0.7))], fill=scol, width=sw0, joint="curve")
-                    spm = premult(np.array(sim))
-                    blit(pm, spm, slot_x - c0, slot_y - c0, alpha=1.0)
-                continue
-            sp_id = ic.get("sprite")
-            if not sp_id or sp_id not in sprites:
-                continue
-            src = sprites[sp_id]["frames"][0]
-            sh, sw = src.shape[:2]
-            scale_fit = min(max_ic_w / max(sw, 1), max_ic_h / max(sh, 1)) * 0.88 * ic_sc
-            tw_i, th_i = sw * scale_fit, sh * scale_fit
-            i_out, iax, iay = xform(src, tw_i, th_i, [0.5, 0.5])
-            blit(pm, i_out, slot_x - iax, slot_y - iay, alpha=1.0)
-
-    sc = pop_s * ex_s
-    out_img, ax, ay = xform(pm, pm.shape[1] * sc, pm.shape[0] * sc, [0.5, 1.0])
-
-    att = card.get("attach_to")
-    if isinstance(att, dict) and att.get("id") in actors_map:
-        from animlib import eval_actor
-        t_act = actors_map[att["id"]]
-        st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
-        off = att.get("offset") or [0.0, -0.34]
-        eff_cam = cam_layer
-        if cam_layers is not None:
-            t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
-            eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
-        bx, by = world_to_screen(st_t["wx"] + float(off[0]), st_t["wy"] + float(off[1]), eff_cam, W, H)
-        blit(canvas, out_img, bx - ax, by - ay, alpha=alpha)
-    else:
-        cx, cy = card.get("pos") or [0.5, 0.34 if portrait else 0.36]
-        blit(canvas, out_img, cx * W - ax, cy * H - ay, alpha=alpha)
-
-
 def _draw_calendar_flip(canvas, card, local_t, font_path, W, H):
     """Red-top single-tile calendar flip/tear or side-by-side DAY 1/2/3 row."""
     t0 = float(card.get("at", 0.0))
@@ -1059,8 +921,6 @@ def draw_motion_card(canvas, card, local_t, font_path, sprites, actors_map, spri
         _draw_vs_split(canvas, card, local_t, font_path, sprites, W, H)
     elif kind == "flip_counter":
         _draw_flip_counter(canvas, card, local_t, font_path, W, H)
-    elif kind == "comic_bubble":
-        _draw_comic_bubble(canvas, card, local_t, font_path, sprites, actors_map, sprites_meta, cam_layer, W, H, cam_layers=cam_layers)
 
 
 def draw_comic_fx(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, font_path="Inter-ExtraBold.ttf", cam_layers=None):

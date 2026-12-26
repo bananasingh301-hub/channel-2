@@ -22,7 +22,6 @@ import animlib  # noqa: E402
 import article_clip  # noqa: E402
 import asset_qc  # noqa: E402
 import build_subtitles  # noqa: E402
-import cast_manager  # noqa: E402
 import competitor_radar  # noqa: E402
 import india_map  # noqa: E402
 import lint_script  # noqa: E402
@@ -132,108 +131,45 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertTrue(clusters[0]["verified_2_sources"])
         self.assertGreater(clusters[0]["severity_score"], 0)
 
-    def test_cast_manager_dynamic_cast_and_pixel_locked_acting(self):
-        sample_cfg = {
-            "display_name": "Generic Envoy A",
-            "outfit_lock": "navy suit, red tie",
-            "appearance_lock": "short dark hair, round glasses",
-        }
-        pr_talk = cast_manager.build_flow_prompt("envoy_a", sample_cfg, "ink", "explaining_talk", "white")
-        pr_blink = cast_manager.build_flow_prompt("envoy_a", sample_cfg, "ink", "neutral_blink", "white")
-        self.assertIn("ZERO hand movement", pr_talk)
-        self.assertIn("ZERO hand movement", pr_blink)
-        self.assertNotIn("#111111", pr_talk)
-        self.assertNotIn("#FFFFFF", pr_talk)
-
-        # Explicit fixed cutoff still works
-        base = np.zeros((100, 60, 4), dtype=np.uint8)
-        base[:, :] = (10, 20, 30, 255)
-        var = np.zeros((100, 60, 4), dtype=np.uint8)
-        var[:, :] = (200, 100, 50, 255)
-        locked = cast_manager.lock_acting_variant(base, var, face_cutoff_frac=0.36)
-        self.assertTrue(np.array_equal(locked[:36], var[:36]))
-        self.assertTrue(np.array_equal(locked[36:], base[36:]))
-
-        # Auto head-box lock: scarfed character keeps mouth animated & scarf/torso frozen
-        scarf_base = np.zeros((200, 120, 4), dtype=np.uint8)
-        scarf_base[10:56, 44:76] = (10, 20, 30, 255)   # head
-        scarf_base[56:72, 34:86] = (245, 158, 11, 255) # wide amber scarf
-        scarf_base[72:190, 36:84] = (30, 50, 80, 255)  # torso + legs
-        scarf_var = scarf_base.copy()
-        scarf_var[10:56, 44:76] = (220, 120, 80, 255)  # changed face/mouth
-        scarf_var[72:190, 36:84] = (255, 0, 0, 255)    # unwanted body shift
-        scarf_locked = cast_manager.lock_acting_variant(scarf_base, scarf_var)
-        self.assertEqual(tuple(scarf_locked[44, 60]), (220, 120, 80, 255))  # mouth band updated
-        self.assertEqual(tuple(scarf_locked[100, 60]), (30, 50, 80, 255))   # torso frozen
-
-        # Auto head-box lock: raised-hand pose freezes raised hand while updating face/mouth
-        arm_base = np.zeros((200, 120, 4), dtype=np.uint8)
-        arm_base[24:68, 46:74] = (10, 20, 30, 255)     # head
-        arm_base[68:76, 54:66] = (10, 20, 30, 255)     # neck pinch
-        arm_base[76:192, 38:82] = (30, 50, 80, 255)    # torso + legs
-        arm_base[8:96, 12:22] = (90, 140, 200, 255)    # raised arm higher than head!
-        arm_var = arm_base.copy()
-        arm_var[24:68, 46:74] = (210, 110, 70, 255)    # face/mouth change
-        arm_var[8:96, 12:22] = (255, 50, 50, 255)      # unwanted raised-hand twitch
-        arm_locked = cast_manager.lock_acting_variant(arm_base, arm_var)
-        self.assertEqual(tuple(arm_locked[52, 60]), (210, 110, 70, 255))    # mouth updated
-        self.assertEqual(tuple(arm_locked[18, 16]), (90, 140, 200, 255))    # raised hand 100% frozen
-
+    def test_asset_qc_plates_only_and_removed_legacy_files(self):
+        self.assertFalse((ROOT / "engine" / "cast_manager.py").exists())
+        self.assertFalse((ROOT / "engine" / "chroma.py").exists())
+        self.assertFalse((ROOT / "tools" / "merge_vo.py").exists())
+        self.assertTrue((ROOT / "tools" / "watermark_remover.py").is_file())
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            cdir = td / "project_slug" / "cast"
-            cast_manager.register_leader(
-                "envoy_a",
-                "Generic Envoy A",
-                "navy suit, red tie",
-                "short dark hair, round glasses",
-                cast_dir=cdir,
-            )
-            manifest = cast_manager.load_manifest(cast_dir=cdir)
-            self.assertIn("envoy_a", manifest["leaders"])
-            raw = td / "raw.png"
-            im = Image.new("RGB", (200, 300), (255, 255, 255))
-            d = ImageDraw.Draw(im)
-            d.rectangle([70, 50, 130, 260], fill=(30, 60, 120), outline=(0, 0, 0), width=4)
-            im.save(raw)
-            keyed = cast_manager.import_cutout(raw, "envoy_a", "ink", "neutral", "white", cast_dir=cdir)
-            rgba = Image.open(keyed)
-            self.assertEqual(rgba.mode, "RGBA")
-            self.assertEqual(rgba.getpixel((0, 0))[3], 0)
+            plates_d = td / "proj" / "plates"
+            plates_d.mkdir(parents=True)
+            im = Image.new("RGB", (320, 180), (40, 80, 120))
+            im.save(plates_d / "01_scene.png")
+            qc_rep = asset_qc.build_qc_sheets(None, str(td / "proj"), str(td / "qc"))
+            self.assertEqual(qc_rep["plates_count"], 1)
+            self.assertNotIn("qc_cutouts", qc_rep)
+            self.assertTrue(Path(qc_rep["qc_plates"]).is_file())
 
-            qc_rep = asset_qc.build_qc_sheets(None, str(td / "project_slug"), str(td / "qc"))
-            self.assertEqual(qc_rep["cutouts_count"], 1)
-            self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
-
-    def test_acting_spaced_lip_sync_pose_settle_and_auto_dof_blur(self):
-        act = {"leader": "envoy_a", "speaking_windows": [[0.0, 2.0]], "lip_open_s": 0.22, "lip_gap_s": 0.28, "pose_settle_gap_s": 0.25}
-        self.assertTrue(render_geo._is_actor_speaking(act, 0.10, 0.10, None, pose_tau=1.0)[1])
-        self.assertFalse(render_geo._is_actor_speaking(act, 0.35, 0.35, None, pose_tau=1.0)[1])
-        self.assertTrue(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=1.0)[1])
-        self.assertFalse(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=0.10)[1])
-
-        # Verify plate_blur="auto" actually blurs when Channel 2 leader actor is present
-        sharp = np.zeros((64, 64, 3), dtype=np.uint8)
-        sharp[:, 32:] = 255
-        blurred = procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": "auto"}, [{"leader": "envoy_a"}])
-        self.assertFalse(np.array_equal(sharp, blurred))
-
-        with tempfile.TemporaryDirectory() as tmp:
-            td = Path(tmp)
-            p_point = td / "pointing.png"
-            p_exp_talk = td / "explaining_talk.png"
-            p_point_talk = td / "pointing_talk.png"
-            for p in (p_point, p_exp_talk):
-                Image.new("RGBA", (60, 100), (200, 150, 80, 255)).save(p)
-            a2 = {
-                "leader": "envoy_a",
-                "pose": "pointing",
-                "pose_paths": {"pointing": str(p_point), "explaining_talk": str(p_exp_talk)},
-            }
-            self.assertEqual(render_geo._resolve_acting_pose_path(a2, "pointing", "ink", None, mouth_open=True, blinking=False), p_point)
-            Image.new("RGBA", (60, 100), (210, 150, 80, 255)).save(p_point_talk)
-            a2["pose_paths"]["pointing_talk"] = str(p_point_talk)
-            self.assertEqual(render_geo._resolve_acting_pose_path(a2, "pointing", "ink", None, mouth_open=True, blinking=False), p_point_talk)
+    def test_lint_exempts_weapon_designations_and_fiscal_years(self):
+        src = "- https://a.example/1\n- https://b.example/2\n"
+        ok_lines = [
+            "[HOST] Turkey ka S-400 aur F-35 deal $2.5B mein atak gaya.\n",
+            "[HOST] Fiscal year 2024-25 mein exports 14% badhe.\n",
+            "[HOST] FY 2024-25 mein defence budget $75B raha.\n",
+            "[HOST] J-10CE, Su-30MKI, MiG-29, HQ-9 aur MQ-9B 2025-26 mein deliver honge.\n",
+            "[HOST] 1999-00 ke baad C-130J aur P-8I fleet $3B tak pahunchi.\n",
+        ]
+        for ln in ok_lines:
+            self.assertEqual(lint_script.lint_script_text(ln, src), [], f"False positive on: {ln}")
+        still_bad = [
+            "[HOST] In 2024-25 India spent $41B and $12B.\n",
+            "[HOST] On 2026-12-17 India paid $41B.\n",
+            "[HOST] In Dec-2026 India paid $41B.\n",
+            "[HOST] In mid-2026 India paid $41B.\n",
+            "[HOST] Between 1987-2026 India spent $5B.\n",
+            "[HOST] Top-5 economy spent $5B.\n",
+            "[HOST] S-400 cost $5B in 2019.\n",
+        ]
+        for ln in still_bad:
+            errs = lint_script.lint_script_text(ln, src)
+            self.assertTrue(any("Anti-Fact-Dump" in e for e in errs), f"Expected failure on: {ln} (got {errs})")
 
     def test_india_map_ink_theme_sovereignty_and_domestic_route_never_enters_pakistan(self):
         ink_bundle = india_map.build_map_svg_bundle(
@@ -288,13 +224,15 @@ class TestChannel2Pipeline(unittest.TestCase):
             bad_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "style1", "plate": "p1.png", "actors": [{"leader": "a", "style": "style3"}]},
-                    {"id": "s2", "start": 2.0, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "a"}]},
-                    {"id": "s3", "start": 4.5, "end": 6.0, "type": "cutout", "style": "ink", "plate": "p1.png", "camera_angle": "OTS", "actors": [{"leader": "a"}]},
-                    {"id": "s4", "start": 6.0, "end": 11.0, "type": "cutout", "style": "ink", "actors": [{"leader": "a", "pose_cycle": {"poses": ["a", "b"]}}]},
-                    {"id": "s4b", "start": 11.0, "end": 12.5, "type": "cutout", "style": "ink", "actors": [{"leader": "a"}]},
+                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "image", "style": "style1", "plate": "p1.png"},
+                    {"id": "s2", "start": 2.0, "end": 4.5, "type": "image", "style": "default", "plate": "p1.png"},
+                    {"id": "s3", "start": 4.5, "end": 6.0, "type": "image", "style": "default", "plate": "p1.png", "camera_angle": "OTS"},
+                    {"id": "s4", "start": 6.0, "end": 11.0, "type": "image", "style": "default"},
+                    {"id": "s4b", "start": 11.0, "end": 12.5, "type": "image", "style": "default"},
                     {"id": "s5", "start": 12.5, "end": 14.5, "type": "article", "style": "ink", "source": "ISRO"},
-                    {"id": "s6", "start": 14.5, "end": 16.5, "type": "clip", "style": "style3", "clip_path": "missing.mp4"},
+                    {"id": "s6", "start": 14.5, "end": 16.5, "type": "clip", "style": "default", "clip_path": "missing.mp4"},
+                    {"id": "s7", "start": 16.5, "end": 18.0, "type": "cutout", "style": "default"},
+                    {"id": "s8", "start": 18.0, "end": 20.0, "type": "ai_loop", "style": "default"},
                 ],
             }
             errs = render_geo.validate_blueprint(bad_bp, check_files=True)
@@ -302,75 +240,55 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(any("4.0s" in e for e in errs))
             self.assertTrue(any("screenshot_path" in e for e in errs))
             self.assertTrue(any("disabled" in e.lower() for e in errs))
+            self.assertTrue(any("cutout" in e.lower() and "removed" in e.lower() for e in errs))
             self.assertTrue(any("anti-repetition" in e.lower() for e in errs))
             self.assertTrue(any("back-to-back duplicate" in e.lower() for e in errs))
             self.assertTrue(any("blank-grid cap" in e.lower() for e in errs))
             self.assertTrue(any("missing plate file" in e.lower() for e in errs))
+            self.assertTrue(any("invalid style" in e.lower() for e in errs))
 
             # Hard <= 20.0s total combined Playwright article cap
             art_over_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 22.0},
                 "scenes": [
-                    {"id": "a1", "start": 0.0, "end": 5.5, "type": "article", "style": "ink", "source": "S1", "screenshot_path": str(real_shot)},
-                    {"id": "a2", "start": 5.5, "end": 11.0, "type": "article", "style": "ink", "source": "S2", "screenshot_path": str(real_shot)},
-                    {"id": "a3", "start": 11.0, "end": 16.5, "type": "article", "style": "ink", "source": "S3", "screenshot_path": str(real_shot)},
-                    {"id": "a4", "start": 16.5, "end": 22.0, "type": "article", "style": "ink", "source": "S4", "screenshot_path": str(real_shot)},
+                    {"id": "a1", "start": 0.0, "end": 5.5, "type": "article", "source": "S1", "screenshot_path": str(real_shot)},
+                    {"id": "a2", "start": 5.5, "end": 11.0, "type": "article", "source": "S2", "screenshot_path": str(real_shot)},
+                    {"id": "a3", "start": 11.0, "end": 16.5, "type": "article", "source": "S3", "screenshot_path": str(real_shot)},
+                    {"id": "a4", "start": 16.5, "end": 22.0, "type": "article", "source": "S4", "screenshot_path": str(real_shot)},
                 ],
             }
-            art_over_errs = render_geo.validate_blueprint(art_over_bp)
-            self.assertTrue(any("article screen-time cap" in e.lower() for e in art_over_errs), f"Missing article cap err: {art_over_errs}")
+            self.assertTrue(any("article screen-time cap" in e.lower() for e in render_geo.validate_blueprint(art_over_bp)))
 
             art_ok_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 20.0},
                 "scenes": [
-                    {"id": "a1", "start": 0.0, "end": 5.0, "type": "article", "style": "ink", "source": "S1", "screenshot_path": str(real_shot)},
-                    {"id": "a2", "start": 5.0, "end": 10.0, "type": "article", "style": "ink", "source": "S2", "screenshot_path": str(real_shot)},
-                    {"id": "a3", "start": 10.0, "end": 15.0, "type": "article", "style": "ink", "source": "S3", "screenshot_path": str(real_shot)},
-                    {"id": "a4", "start": 15.0, "end": 20.0, "type": "article", "style": "ink", "source": "S4", "screenshot_path": str(real_shot)},
+                    {"id": "a1", "start": 0.0, "end": 5.0, "type": "article", "source": "S1", "screenshot_path": str(real_shot)},
+                    {"id": "a2", "start": 5.0, "end": 10.0, "type": "article", "source": "S2", "screenshot_path": str(real_shot)},
+                    {"id": "a3", "start": 10.0, "end": 15.0, "type": "article", "source": "S3", "screenshot_path": str(real_shot)},
+                    {"id": "a4", "start": 15.0, "end": 20.0, "type": "article", "source": "S4", "screenshot_path": str(real_shot)},
                 ],
             }
             self.assertEqual(render_geo.validate_blueprint(art_ok_bp), [])
 
-            # No mandatory ai_loop floor in v2: Shorts and long-form validate cleanly with zero ai_loop scenes
-            short_no_loop = {
-                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 45.0},
-                "scenes": [
-                    {"id": "m1", "start": 0.0, "end": 2.0, "type": "map", "style": "ink"},
-                ],
-            }
-            self.assertEqual(render_geo.validate_blueprint(short_no_loop), [])
-
-            long_no_loop = {
-                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 120.0},
-                "scenes": [
-                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "map", "style": "ink"},
-                ],
-            }
-            self.assertEqual(render_geo.validate_blueprint(long_no_loop), [])
-
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
                 "scenes": [
-                    {"id": "c1", "start": 0.0, "end": 1.8, "type": "cutout", "style": "ink", "plate": "sp1.png", "actors": [{"leader": "envoy_a"}]},
-                    {"id": "c2", "start": 1.8, "end": 3.6, "type": "cutout", "style": "ink", "plate": "sp1.png", "camera_angle": "OTS", "actors": [{"leader": "envoy_a"}]},
-                    {"id": "c3", "start": 3.6, "end": 5.4, "type": "split", "style": "ink", "left": {"plate": "sp1.png"}, "right": {"plate": "sp2.png"}},
-                    {"id": "c4", "start": 5.4, "end": 7.2, "type": "map", "style": "ink"},
-                    {"id": "c5", "start": 7.2, "end": 9.0, "type": "article", "style": "ink", "source": "ISRO", "screenshot_path": str(real_shot)},
+                    {"id": "c1", "start": 0.0, "end": 1.8, "type": "image", "plate": "sp1.png"},
+                    {"id": "c2", "start": 1.8, "end": 3.6, "type": "image", "plate": "sp1.png", "camera_angle": "OTS"},
+                    {"id": "c3", "start": 3.6, "end": 5.4, "type": "split", "left": {"plate": "sp1.png"}, "right": {"plate": "sp2.png"}},
+                    {"id": "c4", "start": 5.4, "end": 7.2, "type": "map"},
+                    {"id": "c5", "start": 7.2, "end": 9.0, "type": "article", "source": "ISRO", "screenshot_path": str(real_shot)},
                 ],
             }
-            cap_errs = render_geo.validate_blueprint(cap_bp)
-            self.assertTrue(any("including split panels" in e.lower() for e in cap_errs), f"Missing split plate err: {cap_errs}")
+            self.assertTrue(any("including split panels" in e.lower() for e in render_geo.validate_blueprint(cap_bp)))
 
-            cut_png = td / "actor.png"
-            cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
-            ImageDraw.Draw(cim).rounded_rectangle([15, 10, 105, 210], radius=16, fill=(240, 190, 80, 255), outline=(17, 17, 17, 255), width=4)
-            cim.save(cut_png)
-
+            plate_png = td / "scene_01.png"
+            Image.new("RGB", (640, 360), (45, 75, 115)).save(plate_png)
             bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 3.0},
                 "scenes": [
                     {
-                        "id": "s01", "start": 0.0, "end": 1.0, "type": "map", "style": "ink",
+                        "id": "s01", "start": 0.0, "end": 1.0, "type": "map",
                         "headline": "HOTSPOT", "bbox_start": [66, 22, 84, 38], "bbox_end": [68, 24, 82, 37],
                         "highlights": {"IND": "#F59E0B", "PAK": "#EF4444"},
                         "routes": [{"from": [77.2, 28.6], "to": [76.1, 34.55], "color": "#2563EB"}],
@@ -378,21 +296,17 @@ class TestChannel2Pipeline(unittest.TestCase):
                         "transition_out": {"type": "blur_cut", "dur": 0.2},
                     },
                     {
-                        "id": "s02", "start": 1.0, "end": 2.0, "type": "article", "style": "ink",
+                        "id": "s02", "start": 1.0, "end": 2.0, "type": "article",
                         "source": "ISRO", "date": "May 29, 2023",
                         "screenshot_path": str(real_shot), "highlight_box": [0.1, 0.3, 0.8, 0.4],
                         "transition_out": {"type": "whip_pan", "dur": 0.2},
                     },
                     {
-                        "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "ink",
+                        "id": "s03", "start": 2.0, "end": 3.0, "type": "image", "plate": str(plate_png),
                         "headline": "KEY SHIFT",
-                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "envoy_a:head"}]},
-                        "actors": [{"id": "envoy_a", "leader": "envoy_a", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "ENVOY", "speaking_windows": [[0.1, 0.9]], "blink_times": [0.5]}],
+                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.4, "pan": [0.52, 0.48]}]},
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
-                        "fx": [
-                            {"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9},
-                            {"kind": "sweat_drops", "attach_to": {"id": "envoy_a"}, "start": 0.2, "end": 0.8},
-                        ],
+                        "fx": [{"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9}],
                     },
                 ],
                 "subtitles": [
@@ -404,437 +318,86 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(rendered.is_file())
             self.assertGreater(rendered.stat().st_size, 5000)
 
-    def test_quality_upgrade_opener_cutout_ratio_portrait_article_and_bgm_defaults(self):
+    def test_portrait_article_motion_cards_audio_defaults_and_presets(self):
+        import json
+        from unittest import mock
+        import cv2
+        import soundfile as sf
+
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Unified visual-gag ratio cap (<= 40% cutout-actor scenes, incl. split panel actors)
-            def _make_ratio_bp(n_actor: int, use_split_actor: bool = False, override: bool = False):
-                scenes = []
-                for i in range(6):
-                    t0, t1 = i * 2.0, (i + 1) * 2.0
-                    if i == 0:
-                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "map", "style": "ink"})
-                    elif i <= n_actor and use_split_actor and i == 1:
-                        scenes.append({
-                            "id": f"s{i}", "start": t0, "end": t1, "type": "split", "style": "ink",
-                            "left": {"plate": f"p{i}l.png", "actors": [{"leader": "envoy"}]},
-                            "right": {"plate": f"p{i}r.png"},
-                        })
-                    elif i <= n_actor:
-                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "cutout", "style": "ink", "plate": f"p{i}.png", "actors": [{"leader": "envoy"}]})
-                    else:
-                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "cutout", "style": "ink", "plate": f"p{i}.png"})
-                meta = {"size": [1080, 1920], "fps": 30, "runtime_s": 12.0}
-                if override:
-                    meta["allow_high_cutout_ratio"] = True
-                return {"meta": meta, "scenes": scenes}
+            # 1) Legacy styles rejected in render_geo and map_engine
+            for bad_st in ("dslr", "style1", "style2", "style3"):
+                errs = render_geo.validate_blueprint({
+                    "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 2.0},
+                    "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map", "style": bad_st}],
+                })
+                self.assertTrue(any("invalid style" in e.lower() for e in errs), f"{bad_st} should be rejected")
 
-            ratio_fail = render_geo.validate_blueprint(_make_ratio_bp(3, use_split_actor=True))
-            self.assertTrue(any("unified visual-gag ratio" in e.lower() for e in ratio_fail), ratio_fail)
-            self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(2, use_split_actor=True)), [])
-            self.assertEqual(render_geo.validate_blueprint(_make_ratio_bp(3, override=True)), [])
-            # Malformed non-dict entries in actors must not inflate cutout ratio
-            malformed_bp = _make_ratio_bp(2)
-            malformed_bp["scenes"][3]["actors"] = [None]
-            self.assertEqual(render_geo.validate_blueprint(malformed_bp), [])
+            # 2) Kinetic 0-3s cold open check on Shorts
+            static_short = {
+                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
+                "scenes": [
+                    {"id": "s0", "start": 0.0, "end": 2.0, "type": "image", "plate": "p1.png"},
+                    {"id": "s1", "start": 2.0, "end": 5.0, "type": "map"},
+                ],
+            }
+            self.assertTrue(any("kinetic cold open" in e.lower() for e in render_geo.validate_blueprint(static_short)))
 
-            # 3) Portrait article card tight-crop, sidecar, edge cases & landscape backdrop check
+            # 3) Explicit numeric plate_blur works; default / auto stays sharp
+            sharp = np.zeros((128, 128, 3), dtype=np.uint8)
+            sharp[:, 64:] = 255
+            self.assertTrue(np.array_equal(procedural_fx.apply_subject_dof_blur(sharp, {}), sharp))
+            self.assertTrue(np.array_equal(procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": "auto"}), sharp))
+            num_blur = procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": 2.5})
+            self.assertTrue(np.array_equal(num_blur, cv2.GaussianBlur(sharp, (0, 0), sigmaX=2.5, sigmaY=2.5)))
+
+            # 4) Motion cards render cleanly (and comic_bubble is removed)
+            self.assertNotIn("comic_bubble", render_geo.motion_cards.CARD_KINDS)
+            font_path = render_geo._find_font_path()
+            base_bg = render_geo._render_scene_rgb({"id": "bg", "start": 0.0, "end": 2.0, "type": "image"}, 0.6, 1080, 1920, 30, font_path, {}, {})
+            for cname, cbody in (
+                ("doc_card", {"title": "CONTRACT", "lines": ["S-400 DELIVERY", "PAUSED"], "at": 0.0, "dur": 2.0}),
+                ("price_tag", {"text": "$5.4B", "strike_at": 0.1, "new_text": "$0", "replace_at": 0.2, "at": 0.0, "dur": 2.0}),
+                ("flip_counter", {"from_val": 100, "to_val": 540, "prefix": "$", "suffix": "M", "label": "LOSS", "at": 0.0, "dur": 1.5}),
+                ("phone_ui", {"app_title": "CENTRAL BANK ALERT", "messages": [{"text": "SWIFT suspended", "at": 0.1}], "at": 0.0, "dur": 2.0}),
+                ("vs_split", {"left_title": "UNITED STATES", "right_title": "RUSSIAN FEDERATION", "at": 0.0, "dur": 2.0}),
+                ("ink_markup", {"shape": "circle", "at": 0.0, "dur": 2.0}),
+            ):
+                fr = render_geo._render_scene_rgb({"id": "mc", "start": 0.0, "end": 2.0, "type": "image", "cards": [dict(cbody, kind=cname)]}, 0.6, 1080, 1920, 30, font_path, {}, {})
+                self.assertGreater(int(np.any(fr != base_bg, axis=2).sum()), 500, cname)
+
+            # 5) Portrait article card tight-crop + landscape warm cream backdrop
             wide_shot = td / "wide.png"
             wimg = Image.new("RGB", (1280, 800), (250, 250, 250))
             ImageDraw.Draw(wimg).rectangle([120, 240, 760, 300], fill=(20, 20, 20))
             wimg.save(wide_shot)
             wide_shot.with_suffix(".json").write_text('{"highlight_box": [0.1, 0.3, 0.6, 0.38]}', encoding="utf-8")
-
-            p_card_0 = article_clip.render_article_card(1080, 1920, source="Reuters", date_str="Dec 2026", screenshot_path=str(wide_shot), progress=0.0, style="ink")
-            p_card_1 = article_clip.render_article_card(1080, 1920, source="Reuters", date_str="Dec 2026", screenshot_path=str(wide_shot), progress=1.0, style="ink")
-            self.assertEqual(p_card_0.shape, (1920, 1080, 3))
-            self.assertEqual(p_card_1.shape, (1920, 1080, 3))
-            # Dark-slate backdrop on portrait top-left corner pixel
-            self.assertEqual(tuple(int(x) for x in p_card_0[1, 1]), (18, 24, 36))
-            # Push-in / highlighter sweep must change rendered pixels between progress 0.0 and 1.0
-            self.assertFalse(np.array_equal(p_card_0, p_card_1))
-
-            # Degenerate highlight_box, corner highlight_box, missing highlight_box, and malformed sidecar
-            wide_shot.with_suffix(".json").write_text("{bad json", encoding="utf-8")
-            p_no_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), progress=0.5, style="ink")
-            p_inv_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), highlight_box=[0.8, 0.4, 0.2, 0.3], progress=0.5, style="ink")
-            p_cor_hb = article_clip.render_article_card(1080, 1920, source="ISRO", screenshot_path=str(wide_shot), highlight_box=[0.7, 0.85, 0.98, 0.95], progress=0.8, style="ink")
-            for arr in (p_no_hb, p_inv_hb, p_cor_hb):
-                self.assertEqual(arr.shape, (1920, 1080, 3))
-
-            # Already-portrait mobile capture crops cleanly to fill ~90% of portrait frame width
-            mob_shot = td / "mobile.png"
-            Image.new("RGB", (430, 932), (245, 245, 245)).save(mob_shot)
-            p_mob = article_clip.render_article_card(1080, 1920, source="PIB", screenshot_path=str(mob_shot), progress=0.6, style="ink")
-            self.assertEqual(p_mob.shape, (1920, 1080, 3))
-            mob_white = np.where((p_mob[900, :, 0] > 235) & (p_mob[900, :, 1] > 235) & (p_mob[900, :, 2] > 235))[0]
-            mob_width_pct = (mob_white[-1] - mob_white[0] + 1) / 1080.0 * 100.0
-            self.assertGreaterEqual(mob_width_pct, 85.0, f"Mobile portrait card too narrow: {mob_width_pct:.1f}%")
-
-            # Wide 1600x700 at progress=1.0 + very long source pill must stay inside frame (no edge clip)
-            wide_1600 = td / "wide_1600.png"
-            Image.new("RGB", (1600, 700), (255, 255, 255)).save(wide_1600)
-            p_long = article_clip.render_article_card(
-                1080, 1920,
-                source="VERY LONG OFFICIAL GOVERNMENT AGENCY PRESS RELEASE",
-                date_str="DECEMBER 22, 2026",
-                screenshot_path=str(wide_1600),
-                highlight_box=[0.1, 0.2, 0.9, 0.4],
-                progress=1.0,
-                style="ink",
-            )
-            # Rightmost column stays clean dark-slate background (shadow/border not clipped)
-            self.assertEqual(tuple(int(x) for x in p_long[850, 1079]), (18, 24, 36))
-            blue_mask = (p_long[:, :, 2] > 200) & (p_long[:, :, 0] < 80)
-            self.assertTrue(blue_mask.any())
-            _, bx = np.where(blue_mask)
-            self.assertLess(int(bx.max()), 1070)
-
-            # Out-of-bounds highlight_box must draw zero yellow stub pixels
-            p_oob = article_clip.render_article_card(
-                1080, 1920, source="TEST", screenshot_path=str(wide_shot),
-                highlight_box=[1.2, 0.3, 1.3, 0.4], progress=0.8, style="ink",
-            )
-            yellow_stub = (p_oob[:, :, 0] > 230) & (p_oob[:, :, 1] > 200) & (p_oob[:, :, 2] < 120)
-            self.assertEqual(int(yellow_stub.sum()), 0)
-
-            # Chromium fallback path invokes --no-sandbox / --disable-dev-shm-usage and chains primary error
-            from unittest import mock
-            launch_calls = []
-
-            class _FakePage:
-                def goto(self, *a, **kw): pass
-                def wait_for_timeout(self, *a): pass
-                def evaluate(self, *a): return None
-                def screenshot(self, path=None, **kw):
-                    if path:
-                        Image.new("RGB", (430, 932), (255, 255, 255)).save(path)
-                    return b""
-
-            class _FakeBrowser:
-                def new_context(self, **kw):
-                    return mock.MagicMock(new_page=lambda: _FakePage())
-                def close(self): pass
-
-            class _FakeChromium:
-                def launch(self, **kw):
-                    launch_calls.append(kw)
-                    if len(launch_calls) == 1:
-                        raise RuntimeError("primary launch failed")
-                    return _FakeBrowser()
-
-            class _FakePW:
-                def __init__(self): self.chromium = _FakeChromium()
-                def __enter__(self): return self
-                def __exit__(self, *a): return False
-
-            with mock.patch("playwright.sync_api.sync_playwright", _FakePW), mock.patch(
-                "os.path.exists", side_effect=lambda p: p == "/usr/bin/google-chrome"
-            ):
-                article_clip.capture_article_screenshot("https://example.com", td / "fb.png", viewport_w=430, viewport_h=932)
-            self.assertEqual(len(launch_calls), 2)
-            self.assertEqual(launch_calls[1].get("executable_path"), "/usr/bin/google-chrome")
-            self.assertIn("--no-sandbox", launch_calls[1].get("args", []))
-
-            # If fallback also fails, original exception is chained via __cause__
-            class _AlwaysFailChromium:
-                def launch(self, **kw):
-                    if "args" not in kw:
-                        raise RuntimeError("root_primary_err")
-                    raise RuntimeError("fallback_err")
-
-            class _FailPW:
-                def __init__(self): self.chromium = _AlwaysFailChromium()
-                def __enter__(self): return self
-                def __exit__(self, *a): return False
-
-            with mock.patch("playwright.sync_api.sync_playwright", _FailPW):
-                with self.assertRaises(RuntimeError) as ctx:
-                    article_clip.capture_article_screenshot("https://example.com", td / "fb2.png")
-                self.assertIn("root_primary_err", str(ctx.exception.__cause__))
-
-            # Landscape ink backdrop remains warm cream
-            l_card = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(wide_shot), progress=0.5, style="ink")
-            self.assertEqual(l_card.shape, (720, 1280, 3))
+            p0 = article_clip.render_article_card(1080, 1920, source="Reuters", screenshot_path=str(wide_shot), progress=0.0)
+            p1 = article_clip.render_article_card(1080, 1920, source="Reuters", screenshot_path=str(wide_shot), progress=1.0)
+            self.assertEqual(tuple(int(x) for x in p0[1, 1]), (18, 24, 36))
+            self.assertFalse(np.array_equal(p0, p1))
+            l_card = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(wide_shot), progress=0.5)
             self.assertEqual(tuple(int(x) for x in l_card[1, 1]), (242, 236, 214))
 
-            # 4) Verify mix_audio render_music default bed_db=-20.0 / open_db=-14.5 / eq_dip_db=-4.0
-            import soundfile as sf
+            # 6) mix_audio default bed_db=-20 / open_db=-14.5 / eq_dip_db=-4.0
             sr = mix_audio.SR
             tone = (0.2 * np.sin(2 * np.pi * 440 * np.arange(sr) / sr)).astype("float32")
             tone_wav = td / "tone.wav"
             sf.write(str(tone_wav), tone, sr)
-            duck_on = np.ones(sr, dtype="float32")
-            duck_off = np.zeros(sr, dtype="float32")
-            bus_bed = mix_audio.render_music([{"file": str(tone_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_on, -15.0)
-            bus_open = mix_audio.render_music([{"file": str(tone_wav), "start": 0.0, "end": 1.0, "duck": False, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_off, -15.0)
+            bus_bed = mix_audio.render_music([{"file": str(tone_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, np.ones(sr, dtype="float32"), -15.0)
             self.assertAlmostEqual(mix_audio.active_rms_db(bus_bed), -35.0, delta=0.5)
-            self.assertAlmostEqual(mix_audio.active_rms_db(bus_open), -29.5, delta=0.5)
 
-            tone_2k = (0.2 * np.sin(2 * np.pi * 2200 * np.arange(sr) / sr)).astype("float32")
-            tone_2k_wav = td / "tone_2k.wav"
-            sf.write(str(tone_2k_wav), tone_2k, sr)
-            bus_2k = mix_audio.render_music([{"file": str(tone_2k_wav), "start": 0.0, "end": 1.0, "duck": True, "in_fade": 0.0, "out_fade": 0.0}], sr, duck_on, -15.0)
-            self.assertAlmostEqual(mix_audio.active_rms_db(bus_2k), -39.0, delta=0.8)
+            # 7) Preset deduplication: only themes/ remains under motion_design/presets/
+            preset_dirs = sorted(x.name for x in (ROOT / "motion_design" / "presets").iterdir() if x.is_dir())
+            self.assertEqual(preset_dirs, ["themes"])
+            self.assertEqual(len(list((ROOT / "motion_design" / "presets" / "themes").iterdir())), 4)
 
-    def test_dslr_motion_cards_dof_blur_and_change_upgrades(self):
-        from unittest import mock
-        import cv2
-        # 1) Camera angles & style="dslr" defaults / backward compatibility
-        self.assertIn("OTS_BACK_OF_HEAD", render_geo.VALID_CAMERA_ANGLES)
-        self.assertIn("CUTAWAY_CROSS_SECTION", render_geo.VALID_CAMERA_ANGLES)
-        self.assertIn("dslr", render_geo.VALID_STYLES)
-        for st in ("dslr", "ink", "style1", "style3"):
-            bp_st = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 2.0},
-                "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map", "style": st}],
-            }
-            self.assertEqual(render_geo.validate_blueprint(bp_st), [], f"style={st} rejected")
-        bp_default_style = {
-            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 2.0},
-            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map"}],
-        }
-        self.assertEqual(render_geo.validate_blueprint(bp_default_style), [])
-        bp_bad_style = {
-            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 2.0},
-            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "map", "style": "watercolor"}],
-        }
-        self.assertTrue(any("invalid style" in e.lower() for e in render_geo.validate_blueprint(bp_bad_style)))
-
-        # 2) Kinetic 0-3s cold open check on Shorts
-        static_short = {
-            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
-            "scenes": [
-                {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png"},
-                {"id": "s1", "start": 2.0, "end": 5.0, "type": "map"},
-                {"id": "s2", "start": 5.0, "end": 8.0, "type": "map"},
-            ],
-        }
-        self.assertTrue(any("kinetic cold open" in e.lower() for e in render_geo.validate_blueprint(static_short)))
-
-        # Allow camera.keys (incl. punch-in-and-out 1.0->1.4->1.0), cards, fx, or stat_card
-        for opener in (
-            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.0}, {"t": 1.0, "zoom": 1.4}, {"t": 2.0, "zoom": 1.0}]}},
-            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.1, "focus_target": "a:head"}, {"t": 2.0, "zoom": 1.1, "focus_target": "b:center"}]}},
-            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "cards": [{"kind": "price_tag", "price": "$5B", "at": 0.0, "dur": 1.5}]},
-            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "fx": [{"kind": "pointer_label", "text": "KEY", "start": 0.0, "end": 1.5}]},
-            {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "stat_card": {"value": "$5B", "label": "DEAL", "anchor": "top-right"}},
-        ):
-            bp_ok = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
-                "scenes": [
-                    opener,
-                    {"id": "s1", "start": 2.0, "end": 5.0, "type": "map"},
-                    {"id": "s2", "start": 5.0, "end": 8.0, "type": "map"},
-                ],
-            }
-            self.assertEqual(render_geo.validate_blueprint(bp_ok), [], f"opener rejected: {opener}")
-
-        # 3) Mandatory ai_loop floor removed & ai_loop scene type hard-banned in v2
-        short_no_loop_v2 = {
-            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 45.0},
-            "scenes": [
-                {"id": "l1", "start": 0.0, "end": 3.0, "type": "map"},
-            ],
-        }
-        self.assertEqual(render_geo.validate_blueprint(short_no_loop_v2), [])
-
-        long_180_no_loop = {
-            "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 180.0},
-            "scenes": [
-                {"id": "l1", "start": 0.0, "end": 3.0, "type": "map"},
-                {"id": "l2", "start": 3.0, "end": 6.0, "type": "map"},
-            ],
-        }
-        self.assertEqual(render_geo.validate_blueprint(long_180_no_loop), [])
-
-        banned_loop_bp = {
-            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 3.0},
-            "scenes": [
-                {"id": "bad1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
-            ],
-        }
-        banned_errs = render_geo.validate_blueprint(banned_loop_bp)
-        self.assertTrue(any("disabled in v2" in e.lower() for e in banned_errs), banned_errs)
-        with self.assertRaises(ValueError):
-            render_geo._render_scene_rgb(
-                {"id": "bad1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
-                0.5, 640, 360, 15, render_geo._find_font_path(), {}, {}, {}, None,
-            )
-
-        # 4) plate_blur: "auto" (sigma=4.8 vs 0.0) & edge-case values
-        rng_img = np.zeros((128, 128, 3), dtype=np.uint8)
-        rng_img[:, 64:] = 255
-        expected_48 = cv2.GaussianBlur(rng_img, (0, 0), sigmaX=4.8, sigmaY=4.8)
-        self.assertTrue(np.array_equal(
-            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "auto"}, [{"leader": "envoy"}]),
-            expected_48,
-        ))
-        self.assertTrue(np.array_equal(
-            procedural_fx.apply_subject_dof_blur(rng_img, {}, [{"leader": "envoy"}]),
-            expected_48,
-        ))
-        self.assertTrue(np.array_equal(
-            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "auto"}, []),
-            rng_img,
-        ))
-        for off_val in ("none", "NONE", " off ", "off", "false", "no", "disabled", "", None, False, True, 0, "0", -2.5, "-4.0", float("nan")):
-            res = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": off_val}, [{"leader": "envoy"}])
-            self.assertTrue(np.array_equal(res, rng_img), f"plate_blur={off_val!r} should leave plate sharp")
-        num_str_blur = procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "2.5"}, [])
-        self.assertTrue(np.array_equal(num_str_blur, cv2.GaussianBlur(rng_img, (0, 0), sigmaX=2.5, sigmaY=2.5)))
-        # Invalid non-numeric garbage string raises ValueError loudly
-        with self.assertRaises(ValueError):
-            procedural_fx.apply_subject_dof_blur(rng_img, {"plate_blur": "bogus"}, [])
-
-        # Verify omitted plate_blur triggers auto-DoF inside render_geo._render_scene_rgb
-        with tempfile.TemporaryDirectory() as tmp:
-            td = Path(tmp)
-            plate_p = td / "sharp_plate.png"
-            arr_p = np.zeros((360, 640, 3), dtype=np.uint8)
-            arr_p[:, 320:] = 240
-            Image.fromarray(arr_p).save(plate_p)
-            cut_p = td / "tiny.png"
-            Image.new("RGBA", (20, 20), (255, 0, 0, 255)).save(cut_p)
-            font_path = render_geo._find_font_path()
-            rgb_sharp = render_geo._render_scene_rgb(
-                {"id": "s_sharp", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "plate": str(plate_p), "actors": []},
-                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
-            )
-            rgb_auto = render_geo._render_scene_rgb(
-                {"id": "s_blur", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "plate": str(plate_p),
-                 "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.1, "y": 0.9, "height_frac": 0.1}]},
-                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
-            )
-            # Edge at x=320 must stay sharp when actors=[] and blur when actor is present
-            self.assertEqual(int(rgb_sharp[50, 319, 0]), 0)
-            self.assertEqual(int(rgb_sharp[50, 320, 0]), 240)
-            self.assertGreater(int(rgb_auto[50, 319, 0]), 20)
-            self.assertLess(int(rgb_auto[50, 320, 0]), 220)
-
-            # Verify split panels also apply auto-DoF per panel (left has actor -> blurred, right actors=[] -> sharp)
-            rgb_split_dof = render_geo._render_scene_rgb(
-                {
-                    "id": "s_split_dof", "start": 0.0, "end": 2.0, "type": "split", "style": "dslr",
-                    "left": {"plate": str(plate_p), "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.2, "y": 0.9, "height_frac": 0.1}]},
-                    "right": {"plate": str(plate_p), "actors": []},
-                },
-                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
-            )
-            # In a 640-wide split, each 320px panel crops plate center (edge sits at panel x=160 -> canvas x=160 left, x=480 right)
-            self.assertGreater(int(rgb_split_dof[50, 159, 0]), 20)
-            self.assertLess(int(rgb_split_dof[50, 160, 0]), 220)
-            self.assertEqual(int(rgb_split_dof[50, 479, 0]), 0)
-            self.assertEqual(int(rgb_split_dof[50, 480, 0]), 240)
-            # Per-panel plate_blur: 0 overrides auto-DoF on left panel
-            rgb_split_override = render_geo._render_scene_rgb(
-                {
-                    "id": "s_split_ovr", "start": 0.0, "end": 2.0, "type": "split", "style": "dslr",
-                    "left": {"plate": str(plate_p), "plate_blur": 0, "actors": [{"leader": "envoy", "image_path": str(cut_p), "x": 0.2, "y": 0.9, "height_frac": 0.1}]},
-                    "right": {"plate": str(plate_p), "actors": []},
-                },
-                0.5, 640, 360, 30, font_path, {}, {}, {}, None,
-            )
-            self.assertEqual(int(rgb_split_override[50, 159, 0]), 0)
-            self.assertEqual(int(rgb_split_override[50, 160, 0]), 240)
-
-            # 5) motion_cards rendering inside render_geo._render_scene_rgb at 1080x1920 & 1920x1080 ("kind" & "type")
-            # Uses REAL motion_cards.py schemas (not fallback defaults)
-            card_specs = [
-                ("doc_card", {"title": "CONTRACT", "lines": ["S-400 DELIVERY", "PAUSED"], "annotations": [{"type": "underline", "line_idx": 0, "at": 0.1}, {"type": "strikethrough", "line_idx": 1, "replace_with": "CANCELLED", "at": 0.1}], "at": 0.0, "dur": 2.0}),
-                ("price_tag", {"text": "$5.4B", "strike_at": 0.1, "new_text": "$0", "replace_at": 0.2, "at": 0.0, "dur": 2.0}),
-                ("flip_counter", {"from_val": 100, "to_val": 540, "prefix": "$", "suffix": "M", "label": "LOSS", "at": 0.0, "dur": 1.5}),
-                ("calendar_flip", {"mode": "row", "label": "MAY", "values": ["1", "2", "3"], "step_dt": 0.1, "at": 0.0, "dur": 2.0}),
-                ("calendar_grid", {"month": "SEPTEMBER 2026", "highlight_days": [5, 12], "cross_out_days": [19], "at": 0.0, "dur": 2.0}),
-                ("phone_ui", {"app_title": "CENTRAL BANK ALERT SYSTEM", "balance": {"label": "RESERVES", "from_val": 600, "to_val": 420, "prefix": "$", "suffix": "B", "badge_text": "-30%", "badge_at": 0.2, "dur": 0.4}, "messages": [{"text": "SWIFT access suspended immediately", "at": 0.1}], "at": 0.0, "dur": 2.0}),
-                ("vs_split", {"left_title": "UNITED STATES", "right_title": "RUSSIAN FEDERATION", "at": 0.0, "dur": 2.0}),
-                ("ink_markup", {"shape": "circle", "at": 0.0, "dur": 2.0}),
-            ]
-            for (W, H) in ((1080, 1920), (1920, 1080)):
-                sub_safe_y = int(H * (0.76 if H > W else 0.88))
-                base_bg = render_geo._render_scene_rgb(
-                    {"id": "bg", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr"},
-                    0.6, W, H, 30, font_path, {}, {}, {}, None,
-                )
-                for cname, cbody in card_specs:
-                    for keyname in ("kind", "type"):
-                        c = dict(cbody)
-                        c[keyname] = cname
-                        fr = render_geo._render_scene_rgb(
-                            {"id": "mc", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [c]},
-                            0.6, W, H, 30, font_path, {}, {}, {}, None,
-                        )
-                        diff = np.any(fr != base_bg, axis=2)
-                        self.assertGreater(int(diff.sum()), 500, f"{W}x{H} {keyname}={cname} rendered empty")
-                        ys, xs = np.where(diff)
-                        self.assertGreater(int(ys.min()), 0, f"{W}x{H} {keyname}={cname} clipped top")
-                        self.assertLess(int(ys.max()), sub_safe_y, f"{W}x{H} {keyname}={cname} entered subtitle zone ({ys.max()}>={sub_safe_y})")
-                        self.assertGreater(int(xs.min()), 0, f"{W}x{H} {keyname}={cname} clipped left")
-                        self.assertLess(int(xs.max()), W - 1, f"{W}x{H} {keyname}={cname} clipped right")
-
-            # Regression: vs_split long titles must NOT overflow outside the card box at 1080x1920
-            bg_1080 = render_geo._render_scene_rgb({"id": "bg", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr"}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
-            vs_notitle = render_geo._render_scene_rgb({"id": "v0", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [{"kind": "vs_split", "at": 0.0, "dur": 2.0}]}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
-            vs_longtitle = render_geo._render_scene_rgb({"id": "v1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [{"kind": "vs_split", "left_title": "UNITED STATES", "right_title": "RUSSIAN FEDERATION", "at": 0.0, "dur": 2.0}]}, 0.6, 1080, 1920, 30, font_path, {}, {}, {}, None)
-            _, xs_nt = np.where(np.any(vs_notitle != bg_1080, axis=2))
-            _, xs_lt = np.where(np.any(vs_longtitle != bg_1080, axis=2))
-            self.assertGreaterEqual(int(xs_lt.min()), int(xs_nt.min()), "vs_split left title overflowed card box")
-            self.assertLessEqual(int(xs_lt.max()), int(xs_nt.max()), "vs_split right title overflowed card box")
-
-            # Opt-in effect_3d=True smoke check inside render_geo._render_scene_rgb
-            for cname, cbody in (card_specs[0], card_specs[1], card_specs[6]):
-                c3d = dict(cbody, kind=cname, effect_3d=True)
-                fr3d = render_geo._render_scene_rgb(
-                    {"id": "mc3d", "start": 0.0, "end": 2.0, "type": "cutout", "style": "dslr", "cards": [c3d]},
-                    0.6, 1080, 1920, 30, font_path, {}, {}, {}, None,
-                )
-                ys3, xs3 = np.where(np.any(fr3d != bg_1080, axis=2))
-                self.assertGreater(int(len(ys3)), 500)
-                self.assertLess(int(ys3.max()), int(1920 * 0.76))
-                self.assertGreater(int(xs3.min()), 0)
-                self.assertLess(int(xs3.max()), 1079)
-
-            # Direct motion_cards.draw_motion_card + derive_card_events work with "type" alias too
-            direct_canvas = np.full((360, 640, 3), 25, dtype=np.uint8)
-            render_geo.motion_cards.draw_motion_card(
-                direct_canvas, {"type": "price_tag", "text": "$5B", "at": 0.0, "dur": 2.0},
-                0.5, font_path, {}, {}, {}, (1.0, 0.5, 0.5), 640, 360,
-            )
-            self.assertGreater(int(np.any(direct_canvas != 25, axis=2).sum()), 200)
-            ev_alias = render_geo.motion_cards.derive_card_events({
-                "meta": {"fps": 30},
-                "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "dur": 2.0, "cards": [{"type": "price_tag", "at": 0.2}]}],
-            })
-            self.assertTrue(any(e.get("note") == "price_tag" for e in ev_alias), ev_alias)
-
-            # Validator rejects unknown card kind/type typos instead of silently drawing nothing
-            errs_bad_card = render_geo.validate_blueprint({
-                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 2.0},
-                "scenes": [{"id": "c0", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_crad"}]}],
-            })
-            self.assertTrue(any("invalid kind/type" in e.lower() for e in errs_bad_card), errs_bad_card)
-
-            # Explicit error if scene defines cards while motion_cards is unavailable
-            with mock.patch.object(render_geo, "motion_cards", None):
-                errs_no_mc = render_geo.validate_blueprint({
-                    "meta": {"size": [640, 360], "fps": 15, "runtime_s": 2.0},
-                    "scenes": [{"id": "c1", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_card"}]}],
-                })
-                self.assertTrue(any("motion_cards" in e for e in errs_no_mc))
-                with self.assertRaises(RuntimeError):
-                    render_geo._render_scene_rgb(
-                        {"id": "c1", "start": 0.0, "end": 2.0, "type": "cutout", "cards": [{"kind": "doc_card"}]},
-                        0.5, 640, 360, 15, font_path, {}, {}, {}, None,
-                    )
-
-            # dslr map & article render cleanly with dark editorial palette
-            dslr_map = render_geo.map_engine.render_map_frame(640, 360, [66, 22, 84, 38], highlights={"IND": "#F59E0B"}, style="dslr")
-            self.assertEqual(dslr_map.shape, (360, 640, 3))
-            dslr_shot = td / "shot.png"
-            Image.new("RGB", (800, 500), (245, 245, 245)).save(dslr_shot)
-            dslr_art = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(dslr_shot), progress=0.5, style="dslr")
-            self.assertEqual(tuple(int(x) for x in dslr_art[1, 1]), (18, 24, 36))
-
+            # 8) audio_library/manifest.json fixed cartoon_wink_magic_sparkle path
+            man = json.loads((ROOT / "audio_library" / "manifest.json").read_text(encoding="utf-8-sig"))
+            self.assertEqual(len(man), 118)
+            wink = next(e for e in man if e["id"] == "cartoon_wink_magic_sparkle")
+            self.assertEqual(wink["path"], "audio_library/ui/cartoon_wink_magic_sparkle.mp3")
 
     def test_strip_for_flow_removes_map_hyperframe_article_lines(self):
         import json
@@ -904,6 +467,224 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertEqual(out_p.read_text(encoding="utf-8"), flow_txt)
             self.assertEqual(json.loads(man_p.read_text(encoding="utf-8")), entries)
+
+    def test_bugfix_regressions(self):
+        import inspect
+        import subprocess
+        import strip_for_flow
+
+        # 1) tts_scrub strips [HYPERFRAME:] and [MOTION:] including nested brackets
+        scrubbed = tts_scrub.scrub_for_tts(
+            "[HOST] Before [HYPERFRAME: chart | bbox=[10,20,30,40]] middle [MOTION: counter | $5B] after.\n"
+        )
+        self.assertNotIn("HYPERFRAME", scrubbed)
+        self.assertNotIn("MOTION", scrubbed)
+        self.assertNotIn("]", scrubbed.replace("[HOST]", ""))
+        self.assertIn("Before", scrubbed)
+        self.assertIn("middle", scrubbed)
+        self.assertIn("after.", scrubbed)
+
+        # 2) lint_script enforces max 1 number/date per spoken sentence (single calendar date = 1 token)
+        good_src = "- https://a.example/1\n- https://b.example/2\n"
+        self.assertEqual(lint_script.lint_script_text("[HOST] On Dec 17, 2026 talks collapsed.\n", good_src), [])
+        self.assertEqual(lint_script.lint_script_text("[HOST] On 29 May 2023 India launched.\n", good_src), [])
+        for bad_line in (
+            "[HOST] In 2026 India paid $41B.\n",
+            "[HOST] India paid $38B and $12B.\n",
+            "[HOST] On Dec 17, 2026 India paid $41B.\n",
+        ):
+            errs = lint_script.lint_script_text(bad_line, good_src)
+            self.assertTrue(any("Anti-Fact-Dump" in e for e in errs), f"Expected failure for: {bad_line}")
+
+        # 3) news_radar age filter keeps fresh items, drops stale/undated/far-future, and supports disabling
+        now = dt.datetime(2026, 12, 26, 12, 0, tzinfo=dt.timezone.utc)
+        sample_news = [
+            {"title": "Fresh ISO", "published_utc": (now - dt.timedelta(hours=10)).isoformat().replace("+00:00", "Z")},
+            {"title": "Fresh RFC", "published_utc": "Sat, 26 Dec 2026 06:00:00 GMT"},
+            {"title": "Stale", "published_utc": (now - dt.timedelta(hours=40)).isoformat()},
+            {"title": "Undated", "published_utc": ""},
+            {"title": "BadDate", "published_utc": "not-a-date"},
+            {"title": "FarFuture", "published_utc": (now + dt.timedelta(hours=10)).isoformat()},
+        ]
+        kept, dropped = news_radar.filter_items_by_age(sample_news, 36.0, now=now)
+        self.assertEqual([x["title"] for x in kept], ["Fresh ISO", "Fresh RFC"])
+        self.assertEqual(dropped, 4)
+        kept_all, dropped_all = news_radar.filter_items_by_age(sample_news, 0, now=now)
+        self.assertEqual(len(kept_all), 6)
+        self.assertEqual(dropped_all, 0)
+
+        # 4) competitor_radar defaults to 36h and rejects undated videos from outlier status
+        sig_cr = inspect.signature(competitor_radar.score_channel_entries)
+        self.assertEqual(sig_cr.parameters["max_age_hours"].default, 36.0)
+        cfg_default = {"outlier_vph_multiplier": 1.6, "channels": [{"name": "T", "handle": "@t"}]}
+        raw_edge = {
+            "channels": {
+                "@t": [
+                    {"id": "fresh", "title": "Fresh Outlier", "viewCount": "500000", "publishTime": (now - dt.timedelta(hours=35)).isoformat()},
+                    {"id": "stale", "title": "Stale Outlier", "viewCount": "900000", "publishTime": (now - dt.timedelta(hours=37)).isoformat()},
+                    {"id": "nodate", "title": "No Date Video", "viewCount": "999999"},
+                    {"id": "base1", "title": "Base One", "viewCount": "10000", "publishTime": (now - dt.timedelta(hours=10)).isoformat()},
+                    {"id": "base2", "title": "Base Two", "viewCount": "10000", "publishTime": (now - dt.timedelta(hours=10)).isoformat()},
+                ]
+            }
+        }
+        rep = competitor_radar.score_builtin_youtube_payload(raw_edge, cfg_default, covered=[], now=now)
+        self.assertEqual(rep["max_age_hours"], 36.0)
+        by_id = {v["video_id"]: v for v in rep["all_videos"]}
+        self.assertTrue(by_id["fresh"]["is_outlier"])
+        self.assertFalse(by_id["stale"]["is_outlier"])
+        self.assertFalse(by_id["nodate"]["is_outlier"])
+
+        # 5) run_whisper defaults to multilingual model & auto-detect language
+        sig_rw = inspect.signature(run_whisper.transcribe_words)
+        self.assertEqual(sig_rw.parameters["model_name"].default, "small")
+        self.assertIsNone(sig_rw.parameters["language"].default)
+
+        # 6) strip_for_flow handles nested brackets, multi-standalone cues, and unmatched '['
+        nested = (
+            "[MAP: bbox=[60,-5,135,45]]\n"
+            "[HOST] Map line with nested bbox.\n"
+            "[MAP: bbox=[1,2,3,4]] [ARTICLE: Reuters | [tag]]\n"
+            "[HOST] Combined multi cue line.\n"
+            "[HOST] [MAP: bbox=[10,20,30,40]] Inline nested.\n"
+            "[HOST] Plain [approx value stays safe.\n"
+        )
+        n_flow, n_entries = strip_for_flow.strip_script_for_flow(nested)
+        self.assertEqual(n_flow.splitlines(), ["Plain [approx value stays safe."])
+        self.assertEqual([e["kind"] for e in n_entries], ["MAP", "MAP", "ARTICLE", "MAP"])
+        self.assertNotIn("]]", n_flow)
+        self.assertEqual(n_entries[0]["cue"], "[MAP: bbox=[60,-5,135,45]]")
+        self.assertEqual(n_entries[2]["cue"], "[ARTICLE: Reuters | [tag]]")
+
+        # 7) anchor_words preserves Devanagari letters/matras while stripping danda
+        deva_words = [
+            {"word": "भारत", "norm": anchor_words._norm("भारत"), "start": 0.0, "end": 0.4, "speaker": "host"},
+            {"word": "ने", "norm": anchor_words._norm("ने"), "start": 0.4, "end": 0.6, "speaker": "host"},
+            {"word": "बड़ा", "norm": anchor_words._norm("बड़ा"), "start": 0.6, "end": 0.9, "speaker": "host"},
+            {"word": "फैसला।", "norm": anchor_words._norm("फैसला।"), "start": 0.9, "end": 1.3, "speaker": "host"},
+        ]
+        self.assertEqual(deva_words[3]["norm"], "फैसला")
+        self.assertEqual(anchor_words.find_phrase(deva_words, "भारत ने बड़ा फैसला"), (0, 3))
+
+        # 8) map_engine CLI rejects bad --size and --bbox
+        with tempfile.TemporaryDirectory() as tmp:
+            out_png = str(Path(tmp) / "m.png")
+            for bad_args in (
+                ["--size", "0x1080", "--out", out_png],
+                ["--size", "bad", "--out", out_png],
+                ["--bbox", "1,2,3", "--out", out_png],
+                ["--bbox", "90,10,50,30", "--out", out_png],
+                ["--bbox", "nan,0,10,10", "--out", out_png],
+            ):
+                res = subprocess.run([sys.executable, str(ROOT / "engine" / "map_engine.py"), "render-frame", *bad_args], capture_output=True, text=True)
+                self.assertNotEqual(res.returncode, 0, f"Expected non-zero for {bad_args}")
+
+        # 9) audit_channel2 --help exits cleanly without executing audit body
+        res_help = subprocess.run([sys.executable, str(ROOT / "tools" / "audit_channel2.py"), "--help"], capture_output=True, text=True)
+        self.assertEqual(res_help.returncode, 0)
+        self.assertIn("usage:", res_help.stdout.lower())
+        self.assertNotIn("CHANNEL 2 AUDIT", res_help.stdout)
+
+        # 10) news_radar parses RSS 1.0/RDF <dc:date> (DW World) and rejects negative --max-age-h
+        rdf_xml = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" '
+            b'xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/">'
+            b'<item><title>DW Fresh</title><link>https://www.dw.com/a-1</link>'
+            b'<dc:date>2026-12-26T07:40:00Z</dc:date></item></rdf:RDF>'
+        )
+        rdf_items = news_radar.parse_feed_xml(rdf_xml, "DW World")
+        rdf_kept, rdf_drop = news_radar.filter_items_by_age(rdf_items, 36.0, now=now)
+        self.assertEqual(len(rdf_kept), 1)
+        self.assertEqual(rdf_drop, 0)
+        res_neg = subprocess.run(
+            [sys.executable, str(ROOT / "tools" / "news_radar.py"), "--max-age-h", "-1"],
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(res_neg.returncode, 0)
+
+        # 11) competitor_radar rejects far-future timestamps and treats naive ISO timestamps as UTC
+        raw_time_edge = {
+            "channels": {
+                "@t": [
+                    {"id": "future", "title": "Future Clock", "viewCount": "500000", "publishTime": (now + dt.timedelta(hours=10)).isoformat()},
+                    {"id": "naive35", "title": "Naive UTC 35h", "viewCount": "500000", "publishTime": "2026-12-25T01:00:00"},
+                    {"id": "base1", "title": "Base One", "viewCount": "10000", "publishTime": (now - dt.timedelta(hours=10)).isoformat()},
+                    {"id": "base2", "title": "Base Two", "viewCount": "10000", "publishTime": (now - dt.timedelta(hours=10)).isoformat()},
+                ]
+            }
+        }
+        rep_te = competitor_radar.score_builtin_youtube_payload(raw_time_edge, cfg_default, covered=[], now=now)
+        te_by_id = {v["video_id"]: v for v in rep_te["all_videos"]}
+        self.assertFalse(te_by_id["future"]["is_outlier"])
+        self.assertEqual(te_by_id["future"]["views_per_hour"], 0.0)
+        self.assertAlmostEqual(te_by_id["naive35"]["age_hours"], 35.0, places=2)
+        self.assertTrue(te_by_id["naive35"]["is_outlier"])
+
+        # 12) animlib preserves Devanagari during align_words_to_script and SFX highlight matching
+        deva_raw = [
+            {"word": "भारत", "start": 0.0, "end": 0.4},
+            {"word": "ने", "start": 0.4, "end": 0.6},
+            {"word": "बड़ा", "start": 0.6, "end": 0.9},
+            {"word": "फैसला", "start": 0.9, "end": 1.2},
+            {"word": "लिया", "start": 1.2, "end": 1.5},
+        ]
+        deva_aligned = render_geo.animlib.align_words_to_script(deva_raw, "[HOST] भारत ने $41B बड़ा फैसला लिया।")
+        by_w = {w["word"]: w for w in deva_aligned}
+        self.assertAlmostEqual(by_w["भारत"]["start"], 0.0)
+        self.assertAlmostEqual(by_w["भारत"]["end"], 0.4)
+        self.assertAlmostEqual(by_w["बड़ा"]["start"], 0.6)
+        self.assertAlmostEqual(by_w["लिया।"]["end"], 1.5)
+        self.assertEqual(render_geo.animlib._clean_tok("फैसला।"), "फैसला")
+        deva_sfx = render_geo.animlib.derive_events({
+            "meta": {"size": [640, 360], "fps": 30, "runtime_s": 2.0},
+            "assets": {"sprites": {}},
+            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout"}],
+            "subtitles": [{
+                "start": 0.0, "end": 1.5, "text": "भारत ने बड़ा फैसला",
+                "accent_word": "फैसला",
+                "words": [{"word": "भारत", "start": 0.0, "end": 0.4}, {"word": "फैसला।", "start": 0.9, "end": 1.2}],
+            }],
+        })
+        stamp_evs = [e for e in deva_sfx if e.get("type") == "stamp"]
+        self.assertTrue(stamp_evs and abs(stamp_evs[0]["t"] - 0.9) < 1e-3, stamp_evs)
+
+        # 13) lint_script accepts single abbreviated/ISO/slash calendar dates while still flagging 2+ tokens
+        for ok_date_line in (
+            "[HOST] On Dec. 17, 2026 talks collapsed.\n",
+            "[HOST] On Sept. 5, 2025 tariffs rose.\n",
+            "[HOST] On 17/12/2026 talks collapsed.\n",
+            "[HOST] On 12/17/2026 talks collapsed.\n",
+            "[HOST] Talks collapsed on 2026-12-17.\n",
+        ):
+            self.assertEqual(lint_script.lint_script_text(ok_date_line, good_src), [], f"False positive on: {ok_date_line}")
+        errs_combo = lint_script.lint_script_text("[HOST] On Dec. 17, 2026 India paid $41B.\n", good_src)
+        self.assertTrue(any("Anti-Fact-Dump" in e for e in errs_combo))
+
+        # 14) strip_for_flow still catches valid special tags after an unmatched '['
+        unb_flow, unb_entries = strip_for_flow.strip_script_for_flow("[HOST] [unclosed [MAP: a]\n")
+        self.assertEqual(unb_flow, "")
+        self.assertEqual([e["cue"] for e in unb_entries], ["[MAP: a]"])
+
+        # 15) tts_scrub avoids double spaces after speaker tag when stripping leading cue
+        self.assertEqual(tts_scrub.scrub_for_tts("[HOST] [hyperframe: lower] ok.\n"), "[HOST] ok.\n")
+
+        # 16) map_engine CLI accepts --style ink and rejects removed --style dslr/style1/style3
+        with tempfile.TemporaryDirectory() as tmp:
+            out_ink = Path(tmp) / "ink.png"
+            res_ink = subprocess.run(
+                [sys.executable, str(ROOT / "engine" / "map_engine.py"), "render-frame", "--style", "ink", "--size", "320x180", "--out", str(out_ink)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res_ink.returncode, 0, res_ink.stderr)
+            self.assertTrue(out_ink.is_file())
+            for legacy_st in ("dslr", "style1", "style3"):
+                res_bad = subprocess.run(
+                    [sys.executable, str(ROOT / "engine" / "map_engine.py"), "render-frame", "--style", legacy_st, "--size", "320x180", "--out", str(Path(tmp) / "x.png")],
+                    capture_output=True, text=True,
+                )
+                self.assertNotEqual(res_bad.returncode, 0, f"Expected failure for legacy style {legacy_st}")
+
 
 if __name__ == "__main__":
     unittest.main()

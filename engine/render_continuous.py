@@ -3,24 +3,23 @@
 render_continuous.py - Modular HyperFrames/GSAP/SVG Continuous Scene Renderer for Channel 2.
 
 IMPORTANT: This engine is built for SPECIFIC high-craft insert clips (NOT necessarily whole videos).
-Main episodes are animated picture/cutout explainers (render_geo.py / editor); drop rendered clips
+Main episodes place Google Flow images in sequence (render_geo.py); drop rendered clips
 from here straight into specific blueprint slots ("type": "continuous") or composite them cleanly.
 
-Supported templates (5 continuous connectors + 2 editorial templates):
+Supported templates (5 continuous connectors + 1 editorial template):
   1. red_bar_slit       - Red slash slices old phrase, widens full-screen, slits open next world.
   2. orb_color_flood    - Pulsing pin/yellow orb expands to iris-reveal warm #fdfae7 editorial card.
   3. portal_rewind      - Dark red-ring portal opens onto speeding year tape (e.g. 2026 -> 1987).
   4. line_to_route      - Horizon underline stretches seamlessly into an India-accurate map arc.
   5. india_map_camera   - Cosine-corrected SVG/GSAP camera glide over world_countries_ind_10m.geojson.
-  6. cameo_bubble       - Clean speech/thought bubble for [VOICE:] cameo lines (generic archetypes only!).
-  7. quote_vs_calendar  - Old quote/promise receipt contrasted against today's calendar reality.
+  6. quote_vs_calendar  - Old quote/promise receipt contrasted against today's calendar reality.
 
 Key engineering choices (CPU-only safe):
   - 100% offline: uses local extracted GSAP 3.14.2 + local woff2/system fonts + static grain_tile.png.
   - Zero live SVG <feTurbulence> or heavy <feGaussianBlur> filters.
   - Fast Playwright Chromium capture via JPEG q=92 piped straight to FFmpeg (image2pipe mjpeg -> h264).
   - Content-addressed per-scene/sequence chunk caching (--cache-dir) for fast iterative edits.
-  - Built-in validator blocking leader clips, lt-* lower-thirds, missing sources, style1/3 mixing, Gear 4 gags.
+  - Built-in validator blocking leader clips, lt-* lower-thirds, missing sources, and invalid inputs.
 
 CLI:
   python engine/render_continuous.py --list-templates
@@ -64,7 +63,6 @@ TEMPLATES: dict[str, str] = {
     "portal_rewind": "Dark red-ring portal opening onto a speeding horizontal year tape (ARCHIVES rewind).",
     "line_to_route": "Underline/horizon stroke stretching seamlessly into an India-accurate geographic route arc.",
     "india_map_camera": "Smooth cosine-corrected SVG/GSAP camera glide over world_countries_ind_10m.geojson with arcs, pins, and HUD counter.",
-    "cameo_bubble": "Clean speech/thought reaction bubble for [VOICE:] cameo lines (generic archetypes/skeptic only; blocked gag mode on Gear 4).",
     "quote_vs_calendar": "Contrasting receipt: old official quote/promise with date stamp vs today's calendar reality.",
 }
 
@@ -95,16 +93,6 @@ def _as_finite_float(val: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return f if math.isfinite(f) else None
-
-
-def _speaker_initials(raw: Any) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9\s]", " ", str(raw or "").strip())
-    parts = [p for p in cleaned.split() if p]
-    if len(parts) >= 2:
-        return (parts[0][0] + parts[1][0]).upper()
-    if len(parts) == 1:
-        return parts[0][:2].upper()
-    return "VS"
 
 
 def _ffconcat_escape(path: Path) -> str:
@@ -207,10 +195,10 @@ def validate_spec(spec: dict[str, Any]) -> list[str]:
         errs.append(f"Invalid gear '{global_gear_raw}' (must be integer 1..4).")
         global_gear = 2
 
-    if "style" in meta and meta["style"] not in ("style1", "style3"):
-        errs.append(f"Invalid meta.style '{meta['style']}' (must be 'style1' or 'style3').")
-    if "style" in spec and spec["style"] not in ("style1", "style3"):
-        errs.append(f"Invalid style '{spec['style']}' (must be 'style1' or 'style3').")
+    if "style" in meta and meta["style"] not in ("default", "ink"):
+        errs.append(f"Invalid meta.style '{meta['style']}' (must be 'default' or 'ink').")
+    if "style" in spec and spec["style"] not in ("default", "ink"):
+        errs.append(f"Invalid style '{spec['style']}' (must be 'default' or 'ink').")
 
     beats = _normalize_beats(spec)
     if not beats:
@@ -240,15 +228,10 @@ def validate_spec(spec: dict[str, Any]) -> list[str]:
         if dur <= 0.0:
             errs.append(f"[{bid}] Non-positive duration ({dur:.2f}s).")
 
-        style_raw = b["style"] if "style" in b else (meta.get("style") or spec.get("style") or "style1")
+        style_raw = b["style"] if "style" in b else (meta.get("style") or spec.get("style") or "default")
         style = str(style_raw) if style_raw is not None else ""
-        if style not in ("style1", "style3"):
-            errs.append(f"[{bid}] Invalid style '{style_raw}' (must be 'style1' or 'style3').")
-
-        # Block mixing style1 and style3 inside the same single beat/frame
-        for key in ("actor_style", "cutout_style", "overlay_style"):
-            if b.get(key) and str(b[key]) != style:
-                errs.append(f"[{bid}] Style mismatch: beat is '{style}' but {key} is '{b[key]}'. Never mix style1 and style3 in the same frame.")
+        if style not in ("default", "ink"):
+            errs.append(f"[{bid}] Invalid style '{style_raw}' (must be 'default' or 'ink').")
 
         if "transition_origin" in b and b["transition_origin"] is not None:
             orig = b["transition_origin"]
@@ -299,21 +282,6 @@ def validate_spec(spec: dict[str, Any]) -> list[str]:
                 errs.append(f"[{bid}] portal_rewind requires from_year != to_year.")
             elif abs(fy - ty) > 120:
                 errs.append(f"[{bid}] portal_rewind year span too large ({abs(fy - ty)} > 120).")
-        elif tmpl == "cameo_bubble":
-            gear_raw = b["gear"] if "gear" in b else global_gear
-            gear = _as_strict_int(gear_raw)
-            if gear is None or gear not in (1, 2, 3, 4):
-                errs.append(f"[{bid}] Invalid gear '{gear_raw}' (must be integer 1..4).")
-                gear = global_gear
-            variant = str(b.get("variant") or "speech").lower()
-            is_gag = bool(b.get("gag", False)) or variant == "thought_gag"
-            if gear == 4 and is_gag:
-                errs.append(f"[{bid}] Goofy cameo gag/thought bubble is forbidden on Gear 4 serious topics.")
-            speaker = str(b.get("speaker") or b.get("role") or "")
-            if FORBIDDEN_LEADER_RE.search(speaker):
-                errs.append(f"[{bid}] Deepfake/real leader cameo '{speaker}' is forbidden.")
-            if not str(b.get("text") or "").strip():
-                errs.append(f"[{bid}] cameo_bubble requires non-empty 'text'.")
 
         trans = str(b.get("transition") or "none").lower()
         if trans not in ("none", "red_bar_slit", "orb_color_flood", "portal_rewind", "fade"):
@@ -406,7 +374,7 @@ def _build_beat_markup_and_js(
     """Return (section_html, beat_css, beat_js, next_anchor_xy)."""
     bid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(b.get("id") or f"b{idx + 1}"))
     tmpl = str(b.get("template") or b.get("type"))
-    style = str(b.get("style") or global_style or "style1")
+    style = str(b.get("style") or global_style or "default")
     t0 = float(b["start"])
     dur = max(0.2, float(b["duration_s"]))
     z = 10 + idx * 10
@@ -485,8 +453,7 @@ def _build_beat_markup_and_js(
             f'tl.to("#{bid}-sw",{{opacity:0,y:-24,duration:0.22,ease:"power3.in"}},{t_pay - 0.12:.3f});'
             f'tl.to("#{bid}-p",{{opacity:1,scale:1,duration:0.34,ease:"power4.out"}},{t_pay:.3f});'
         )
-        bg_cls = "sec-dark" if style == "style3" else "sec-slate"
-        sec_html = f'<section id="sec-{bid}" class="ch2-sec {bg_cls} tmpl-red-bar" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
+        sec_html = f'<section id="sec-{bid}" class="ch2-sec sec-slate tmpl-red-bar" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
 
     elif tmpl == "orb_color_flood":
         kicker = _esc(b.get("kicker") or "DISCLOSED RECEIPT")
@@ -572,7 +539,7 @@ def _build_beat_markup_and_js(
             highlights=highlights,
             routes=routes,
             pins=pins,
-            style=style,
+            style="ink",
             svg_id=f"{bid}-svg",
             camera_group_id=f"{bid}-cam",
             show_sovereignty_note=bool(b.get("show_sovereignty_note", True)),
@@ -659,42 +626,7 @@ def _build_beat_markup_and_js(
                 )
 
         body_html = f'{bundle["svg"]}{lead_line_html}{badge_html}{hud_html}{sov_html}'
-        bg_cls = "sec-dark" if style == "style3" else "sec-slate"
-        sec_html = f'<section id="sec-{bid}" class="ch2-sec {bg_cls} tmpl-map" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
-
-    elif tmpl == "cameo_bubble":
-        speaker = _esc(str(b.get("speaker") or "VIEWER SKEPTIC").replace("_", " "))
-        tone = _esc(b.get("tone") or "")
-        text = _esc(b.get("text") or "")
-        variant = str(b.get("variant") or "speech").lower()
-        side = str(b.get("side") or "center").lower()
-        accent_kind = str(b.get("accent") or "cameo").lower()
-        accent_hex = "#ffd166" if accent_kind == "host" else "#7dd3fc"
-        initials = _esc(_speaker_initials(b.get("speaker") or "VS"))
-        tone_html = f'<span class="cb-tone">· {tone}</span>' if tone else ""
-        tail_cls = "cb-tail-thought" if "thought" in variant else "cb-tail-speech"
-        align_cls = f"cb-pos-{side}" if side in ("left", "right", "center") else "cb-pos-center"
-        bg_cls = "sec-dark" if style == "style3" else "sec-slate"
-        kicker_lbl = "CAMEO REACTION" if accent_kind != "host" else "HOST ASIDE"
-        body_html = (
-            f'<div class="cb-stage {align_cls}">'
-            f'  <div class="cb-kicker" style="color:{accent_hex}">● {kicker_lbl}</div>'
-            f'  <div class="cb-bubble" id="{bid}-bub" style="border-color:{accent_hex}">'
-            f'    <div class="cb-head">'
-            f'      <span class="cb-avatar" style="background:{accent_hex}">{initials}</span>'
-            f'      <span class="cb-speaker">{speaker}</span>{tone_html}'
-            f'    </div>'
-            f'    <div class="cb-text">“{text}”</div>'
-            f'    <div class="{tail_cls}" style="border-color:{accent_hex}"></div>'
-            f'  </div>'
-            f'</div>'
-        )
-        js_lines.append(
-            f'tl.from("#{bid}-bub",{{y:28,scale:0.92,opacity:0,duration:0.34,ease:"power4.out"}},{t0 + 0.08:.3f});'
-        )
-        if dur >= 1.2:
-            js_lines.append(f'tl.to("#{bid}-bub",{{y:-4,duration:{max(0.4, dur - 0.55):.3f},ease:"power1.inOut"}},{t0 + 0.42:.3f});')
-        sec_html = f'<section id="sec-{bid}" class="ch2-sec {bg_cls} tmpl-cameo" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
+        sec_html = f'<section id="sec-{bid}" class="ch2-sec sec-slate tmpl-map" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
 
     elif tmpl == "quote_vs_calendar":
         source = _esc(b.get("quote_source") or b.get("source") or "OFFICIAL RECORD")
@@ -710,7 +642,6 @@ def _build_beat_markup_and_js(
         r_html = _render_highlighted_text(r_text, r_hl, f"{bid}-hl", "ch2-hl")
         stat_html = f'<div class="qvc-stat">{r_stat}</div>' if r_stat else ""
         verdict_html = f'<div class="qvc-verdict" id="{bid}-vd">{verdict}</div>' if verdict else ""
-        bg_cls = "sec-dark" if style == "style3" else "sec-slate"
         body_html = (
             f'<div class="qvc-wrap">'
             f'  <div class="qvc-card qvc-left" id="{bid}-l">'
@@ -739,7 +670,7 @@ def _build_beat_markup_and_js(
             js_lines.append(f'tl.to("#{bid}-hl",{{backgroundSize:"100% 100%",duration:0.40,ease:"steps(8)"}},{t0 + min(1.30, dur * 0.52):.3f});')
         if verdict:
             js_lines.append(f'tl.from("#{bid}-vd",{{opacity:0,scale:1.45,duration:0.22,ease:"power4.out"}},{t0 + min(1.45, dur * 0.56):.3f});')
-        sec_html = f'<section id="sec-{bid}" class="ch2-sec {bg_cls} tmpl-qvc" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
+        sec_html = f'<section id="sec-{bid}" class="ch2-sec sec-slate tmpl-qvc" data-ch2-style="{style}" style="z-index:{z};{init_clip}">{body_html}</section>'
     else:
         raise ValueError(f"Unhandled template: {tmpl}")
 
@@ -923,51 +854,7 @@ html, body {{
   font-family: 'JetBrains Mono', Consolas, monospace; font-size: {max(10, int(14 * s))}px; color: #fcd34d;
 }}
 
-/* 6. cameo_bubble */
-.cb-stage {{ width: 84%; max-width: {int(1160 * s)}px; display: flex; flex-direction: column; gap: {int(18 * s)}px; margin-bottom: {int(H * 0.08)}px; }}
-.cb-pos-left {{ align-items: flex-start; }}
-.cb-pos-right {{ align-items: flex-end; }}
-.cb-pos-center {{ align-items: center; }}
-.cb-kicker {{
-  font-family: 'JetBrains Mono', Consolas, monospace; font-size: {max(12, int(19 * s))}px;
-  letter-spacing: 0.20em; font-weight: 700;
-}}
-.cb-bubble {{
-  position: relative; width: {'100%' if portrait else '86%'};
-  background: rgba(14, 20, 32, 0.94); border: {max(3, int(4 * s))}px solid #7dd3fc;
-  border-radius: {int(26 * s)}px; padding: {int(36 * s)}px {int(44 * s)}px;
-  box-shadow: 0 28px 66px rgba(0,0,0,0.52);
-}}
-.cb-head {{ display: flex; align-items: center; gap: {int(14 * s)}px; margin-bottom: {int(18 * s)}px; }}
-.cb-avatar {{
-  display: inline-flex; align-items: center; justify-content: center;
-  width: {int(48 * s)}px; height: {int(48 * s)}px; border-radius: 50%;
-  color: #0b0f17; font-family: 'Arial Black', Impact, sans-serif; font-size: {max(13, int(20 * s))}px;
-}}
-.cb-speaker {{
-  font-family: 'JetBrains Mono', Consolas, monospace; font-size: {max(13, int(22 * s))}px;
-  font-weight: 700; letter-spacing: 0.08em; color: #f8fafc; text-transform: uppercase;
-}}
-.cb-tone {{
-  font-family: 'JetBrains Mono', Consolas, monospace; font-size: {max(11, int(18 * s))}px; color: #94a3b8;
-}}
-.cb-text {{
-  font-family: 'Inter', system-ui, sans-serif; font-weight: 700;
-  font-size: {max(20, int((46 if not portrait else 40) * s))}px; line-height: 1.28; color: #ffffff;
-}}
-.cb-tail-speech {{
-  position: absolute; bottom: {int(-18 * s)}px; left: {int(68 * s)}px;
-  width: {int(30 * s)}px; height: {int(30 * s)}px; background: rgba(14, 20, 32, 0.94);
-  border-right: {max(3, int(4 * s))}px solid #7dd3fc; border-bottom: {max(3, int(4 * s))}px solid #7dd3fc;
-  transform: rotate(45deg);
-}}
-.cb-tail-thought {{
-  position: absolute; bottom: {int(-28 * s)}px; left: {int(72 * s)}px;
-  width: {int(22 * s)}px; height: {int(22 * s)}px; border-radius: 50%;
-  background: rgba(14, 20, 32, 0.94); border: {max(2, int(3 * s))}px solid #7dd3fc;
-}}
-
-/* 8. quote_vs_calendar */
+/* 6. quote_vs_calendar */
 .qvc-wrap {{
   width: 88%; max-width: {int(1640 * s)}px; margin-bottom: {int(H * 0.08)}px;
   display: flex; flex-direction: {'column' if portrait else 'row'};
@@ -1047,7 +934,6 @@ html, body {{
 }}
 #sub-pill .w {{ display: inline-block; margin: 0 {max(4, int(6 * s))}px; color: #ffffff; }}
 #sub-pill .w.active-host {{ color: #ffd166; }}
-#sub-pill .w.active-cameo {{ color: #7dd3fc; }}
 """
 
 
@@ -1082,7 +968,7 @@ def build_html(spec: dict[str, Any], width: int | None = None, height: int | Non
     W = int(width if width is not None else sz[0])
     H = int(height if height is not None else sz[1])
     _validate_render_params(W, H)
-    global_style = str(meta.get("style") or spec.get("style") or "style1")
+    global_style = str(meta.get("style") or spec.get("style") or "default")
     beats = _normalize_beats(spec)
     runtime_s = float(meta.get("runtime_s") or max(float(b["end"]) for b in beats))
     gsap_path = _ensure_gsap_local()
@@ -1141,7 +1027,7 @@ def build_html(spec: dict[str, Any], width: int | None = None, height: int | Non
     subPill.style.opacity = "1";
     subPill.innerHTML = cue[2].map(w => {{
       const act = (t >= w[1] && t <= w[2]);
-      const cls = act ? (w[3] === "host" ? "w active-host" : "w active-cameo") : "w";
+      const cls = act ? "w active-host" : "w";
       return `<span class="${{cls}}">${{escHtml(w[0])}}</span>`;
     }}).join("");
   }}
@@ -1217,6 +1103,7 @@ def _capture_html_to_mp4(
     ]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
     assert proc.stdin is not None
+    render_completed = False
     try:
         with sync_playwright() as p:
             exe = next(
@@ -1244,6 +1131,7 @@ def _capture_html_to_mp4(
                     proc.stdin.write(jpg)
             finally:
                 browser.close()
+        render_completed = True
     finally:
         if proc.stdin and not proc.stdin.closed:
             proc.stdin.close()
@@ -1252,7 +1140,7 @@ def _capture_html_to_mp4(
             stderr = proc.stderr.read().decode("utf-8", errors="ignore")
             proc.stderr.close()
         rc = proc.wait()
-        if rc != 0:
+        if render_completed and rc != 0:
             raise RuntimeError(f"FFmpeg encode failed (exit {rc}): {stderr}")
 
     _verify_mp4_integrity(out_path)
@@ -1353,7 +1241,7 @@ def render_spec(
                 ]
                 sub_slice.append({**s, "start": round(max(0.0, st0 - t0), 3), "end": round(min(dur, st1 - t0), 3), "words": ws})
             sub_spec = {
-                "meta": {"size": [W, H], "fps": FPS, "style": b.get("style") or meta.get("style") or "style1", "progress_bar": False},
+                "meta": {"size": [W, H], "fps": FPS, "style": b.get("style") or meta.get("style") or "default", "progress_bar": False},
                 "beats": [b_local],
                 "subtitles": sub_slice,
             }

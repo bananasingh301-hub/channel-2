@@ -1,10 +1,9 @@
 /* Channel 2 — Unified Dynamic Design Tokens (motion_design/tokens.css)
  * Include inside every HyperFrames composition & custom continuous scene.
- * Toggle data-ch2-style="style1" (default editorial) or "style3" (high-stakes impact).
+ * Single unified editorial palette for HyperFrames inserts.
  */
 
-:root,
-[data-ch2-style="style1"] {
+:root {
   --bg: #121c2c;
   --bg-deep: #0c1420;
   --paper: #fdfae7;
@@ -27,7 +26,6 @@
 
   /* Subtitles */
   --sub-active-host: #ffd166;
-  --sub-active-cameo: #7dd3fc;
 
   /* Typography */
   --font-hero: "Archivo Black", "Arial Black", sans-serif;
@@ -35,18 +33,6 @@
   --font-editorial: "Libre Baskerville", Georgia, serif;
   --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
   --font-body: "Inter", system-ui, sans-serif;
-}
-
-[data-ch2-style="style3"] {
-  --bg: #0b0f17;
-  --bg-deep: #07090f;
-  --surface: #141926;
-  --fg: #f0ece5;
-  --brand: #ffe619;
-  --accent: #ef4444;         /* Crisis red strike / drone arcs */
-  --accent-2: #38bdf8;
-  --danger: #ef4444;
-  --border: rgba(255, 255, 255, 0.10);
 }
 
 /* Pre-baked fast film grain overlay (use grain_tile.png — never live SVG feTurbulence!) */

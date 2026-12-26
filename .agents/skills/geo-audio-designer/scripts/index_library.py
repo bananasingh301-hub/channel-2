@@ -9,8 +9,8 @@ type, descriptive tags, and intensity (1-3), preserves existing custom tags and
 last_used_video values, and writes audio_library/manifest.json.
 
 Usage:
-  python .agents/skills/audio-designer/scripts/index_library.py
-  python .agents/skills/audio-designer/scripts/index_library.py --lib audio_library --extra sound_design
+  python .agents/skills/geo-audio-designer/scripts/index_library.py
+  python .agents/skills/geo-audio-designer/scripts/index_library.py --lib audio_library --extra sound_design
 """
 import argparse
 import json
