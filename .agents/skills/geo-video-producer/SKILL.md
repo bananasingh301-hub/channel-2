@@ -1,38 +1,52 @@
 ---
 name: geo-video-producer
-description: End-to-end orchestrator for Channel 2 Pure Photorealistic DSLR Geopolitics Explainer videos (16:9 6-10 min main + 9:16 45-58s Shorts). Uses GEMINI.md as Single Source of Truth, orchestrating Competitor Velocity + Tier-1 News Radar, 2-source verification, programmatic script linting + WPM runtime/plate budgeting, human TOPIC_GATE and SCRIPT_GATE approvals, real Playwright article screenshots (<= 20s total), pure DSLR plates with auto shallow-DoF blur (plate_blur="auto"), diegetic motion_cards.py UI, mandatory 3s 360p Omni 1.2 Flash ai_loop clips (>=2 Short / >=1-per-min long-form), Stage 4.5 2-sheet Asset QC, mandatory 2s/4s pacing with aggressive focus_target camera choreography & transitions, offline India-accurate maps (routes/locations only), render_geo.py, and -14 LUFS mastering with -20.0 dB BGM, 1-2 silence_drops, and dynamic BGM switching.
+description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (no image prompt generation, no scene designer, and no 3-second ai_loop videos).
 ---
-# Geo Video Producer (Channel 2 Orchestrator)
+# Geo Video Producer
 
-Defer all thresholds and policies exclusively to `GEMINI.md`, `voice_style.md`, `visual_style.md`, and `docs/SCHEMAS.md`.
+Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**, 5-12 min, and **Companion Short 9:16**, 45-58s) using `bananasingh301-hub/channel-2` and Google Drive (`Channel2_Pipeline/`).
 
-## Phase 1: Radar, Verification & Pre-Production Gates
-1. **Radar & `TOPIC_GATE` (HARD STOP):**
-   - Follow `.agents/skills/geo-topic-radar/SKILL.md`: check `covered_topics.md`, poll `channels_radar.json` via the built-in YouTube search & video-details system (no API key/.env/yt-dlp) and score via `competitor_radar.py --input` (70% proven `>= 1.6×` outliers / 2+ channel clusters) and `news_radar.py` (30% Tier-1 global shocks).
-   - **NEVER** skip the radar or invent evergreen memory topics if the radar fails — report the exact scan telemetry (`backend`, `total_scanned`, `outlier_count`, live publish dates) at `TOPIC_GATE`.
-   - Never copy/paraphrase transcripts; use `--brief-transcript` strictly to extract topic, angle, and cited reports.
-   - Run the **5-Lens Multi-Source Angle Collision** across 3–5+ independent reports so zero generic summary pitches reach the user.
-   - Score every candidate with the **4-Point `TOPIC_GATE` Scorecard** (*Proven Demand, Shelf Life >= 48–72h, Unfair Edge, 2-Source Proof*).
-   - Submit candidate batch to `fact-script-director` (`VERDICT: APPROVED`), then present top 3–5 verified options with velocity ratios, winning lens(es), proposed angle, primary sources, and proposed slug.
-   - **HARD STOP (`TOPIC_GATE`):** Wait for user approval before writing `script.txt`.
-2. **Script, Lint & `SCRIPT_GATE` (HARD STOP):**
-   - Draft `script.txt` (conversational tone per `voice_style.md`, exact dates/numbers, chapters, inline `[ARTICLE:]`, `[MAP:]`, `[VISUAL GAG:]`, `[STYLE: dslr]` cues — **NO `[CLIP:]`, NO lower-third credits, ZERO deepfake speech**), `sources.md`, and `pinned_comment.txt` via `geo-script-writer`.
-   - Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required — also prints the WPM estimated runtime & suggested unique plate budget) and generate `script_tts.txt` via `tools/tts_scrub.py`.
-   - Submit to `fact-script-director` until `VERDICT: APPROVED`.
-   - **HARD STOP (`SCRIPT_GATE`):** Show clean spoken-only read-through + tagged `script.txt` and wait for user approval before TTS or Flow generation.
-3. **VO Timing First (Recommended) + Direction & Pre-Flow `geo-shot-list-gatekeeper`:**
-   - **Lock Real Duration Before Direction:** Synthesize `script_tts.txt` (`[HOST]` + optional reaction-only `[VOICE:]`) -> `tools/merge_vo.py` -> `tools/run_whisper.py --model small.en --glossary-file script.txt` -> `engine/animlib.py align-words` so `geo-designer` plans plate counts and timestamps against exact spoken runtime (or use `tools/lint_script.py`'s WPM estimate if pre-planning before TTS).
-   - *(Legacy `style="ink"` only — skip on default `style="dslr"` episodes so plates stay `actors: []`)* Reuse permanent recurring narrator in `cast/narrator/` (`leader: "narrator"`, `<= 20%` of scenes) and register episode-specific colored 2D ink characters inside `projects/<slug>/cast/` via `cast_manager.py --project projects/<slug>`.
-   - Sketch `visual_brief.md` + `prompts.json` inside `geo-designer` (Pure DSLR `style="dslr"` plates with zero 2D cartoon cutouts on DSLR backgrounds, long-form plate budget, **mandatory Batch 3 `3s` `360p` `Omni 1.2 Flash` `ai_loop` clips [`>= 2` Short / `>= max(2, int(runtime_s // 60))` long-form]**, same-style separate left/right plates for `type: "split"`, clean Flow prompts with zero raw `#HEX`/`[TAG]` leaks, maps ONLY for routes/locations, Playwright articles `<= 20s` total, diegetic `motion_cards.py` UI, HyperFrames connectors).
-   - Audit `visual_brief.md` + `prompts.json` (pre-Flow) and `geo_blueprint.json` (pre-render) through `geo-shot-list-gatekeeper` until `VERDICT: APPROVED`.
+**Single Source of Truth:** Defer all scripting, voice, storytelling, and rendering rules strictly to `GEMINI.md`, `voice_style.md`, `visual_style.md`, and `docs/SCHEMAS.md` in `bananasingh301-hub/channel-2`.
 
-## Phase 2: Assets, 2-Sheet Asset QC, Render & Audio Master
-4. **Asset Prep (Google Flow Multi-Batch + Local Downloader), Real Article Captures & Stage 4.5 2-Sheet Asset QC (`asset-qc-director`):**
-   - Generate assets in Google Flow in **3 mandatory batches** (Batch 1 independent prompts queued **~1s apart in parallel**; Batch 2 `reference_image`-chained camera-angle/variant shots or legacy ink acting poses; **Batch 3 MANDATORY `3s` `360p` `1 take` `Omni 1.2 Flash` `ai_loop` clips — `>= 2` Short / `>= max(2, int(runtime_s // 60))` long-form**). Auto-fallback `Nano Banana 3` (`2k`) → `Nano Banana 2.1` → `Nano Banana 2 Lite` before ever asking the user.
-   - Close the Flow browser tab once rendering finishes and download via `python tools/flow_scraper.py --url "https://flow.google.com/project/<id>" --out projects/<slug>/downloads` (reusing `tools/chrome_profile/`). Verify exact count/filenames against `prompts.json`.
-   - Capture every `[ARTICLE:]` receipt directly from its verified URL via `python engine/article_clip.py capture-url "<URL>" --highlight "<phrase>" --out projects/<slug>/articles/<id>.png` (fake rectangular boxes are banned; total combined article time `<= 20s` across the entire video).
-   - *(Legacy `style="ink"` only)* Import colored 2D ink cutouts via `cast_manager.py --project projects/<slug> import-cutout` (pass `--base-pose` for `_talk`/`_blink` so body/hands outside the head column stay pixel-frozen; run `tools/watermark_remover.py` first if corner sparkle exists).
-   - Run `python engine/asset_qc.py build-sheets projects/<slug>/geo_blueprint.json --assets-dir projects/<slug> --out-dir projects/<slug>/qc_sheets` and pass `asset-qc-director` (`ASSET_QC_VERDICT: APPROVED`) before rendering.
-5. **VO (if deferred), Strict Word-Anchor & Subtitles:** If `voiceover.wav` and `words.json` were not already generated in Stage 3, run `script_tts.txt` synthesis -> `tools/merge_vo.py` -> `tools/run_whisper.py --model small.en --glossary-file script.txt` -> `engine/animlib.py align-words` now. Then run `tools/anchor_words.py projects/<slug>/geo_blueprint.json projects/<slug>/words.json --out projects/<slug>/geo_blueprint_timed.json --strict` -> `engine/build_subtitles.py`.
-6. **Validate & Render:** Run `engine/render_geo.py --validate-only` (`0 error(s)`, verifies disk files, `<= 20.0s` total article cap, and mandatory `ai_loop` floor) then render `silent.mp4` (includes automatic FFmpeg stream-integrity check).
-7. **Master Audio & Visual QA:** Mix via `geo-audio-designer/scripts/mix_audio.py` using `audio_library/` (`-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `-20.0 dB` BGM bed, **1–2 `silence_drops` (`0.3–0.8s`)**, dynamic mood-matched BGM switching; Gear 4 comedy SFX hard-blocked), audit rendered frames via `visual-qa-director`, update `covered_topics.md`, remind user to upload **Unlisted** first for Copyright Check and pin `pinned_comment.txt`.
+## Locked Channel 2 Defaults
+
+- **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108-120 WPM`: `~90-110` words = `45-58s` Short; `~540-600` words = 5 min; `~1,080-1,200` words = 10 min). Never stitch multi-voice chunks; never use coarse `Charon`.
+- **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
+- **Story-First / Anti-News-Bulletin Lock (`voice_style.md` Section 2):** Write backwards from the payoff; **never invent a fake contradiction**. For Format A Shorts, pick **ONE** framing lens only per video (**Causal Domino Chain** OR **Visual-Anchor Hook** - never stack both) and give key numbers quick context/scale (no naked numbers). Keep Format C Long-Form untouched. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and obvious filler.
+- **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
+
+## Phase 0: Load Live Repo (`bananasingh301-hub/channel-2` - Always First)
+
+Shallow-clone or fetch `main` of `bananasingh301-hub/channel-2` first and read `GEMINI.md`, `voice_style.md`, `covered_topics.md`, plus the active stage skill under `.agents/skills/` and QA rubric under `.agents/plugins/geo-qa/agents/`.
+
+## Phase 1: Topic Radar & Script ONLY (Hard Stop After Script)
+
+Phase 1 produces **only the script package** and stops immediately after `SCRIPT_GATE`. Do **NOT** generate image prompts (`prompts.json`), run a scene designer, run a shot-list gatekeeper, or plan 3-second `ai_loop` videos.
+
+1. **Topic Discovery & `TOPIC_GATE` (HARD STOP):**
+   - Skip duplicates in `covered_topics.md`.
+   - Run 70/30 hybrid radar: poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`), score with `competitor_radar.py --input <out_dir>/yt_raw.json --out <out_dir>/radar_today.json` (`>= 1.6x` outliers), and run `tools/news_radar.py`. Never fall back to evergreen memory topics.
+   - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
+
+2. **Story-First Script, Lint & `SCRIPT_GATE` (HARD STOP - END OF PHASE 1):**
+   - Follow `voice_style.md` + `.agents/skills/geo-script-writer/SKILL.md` to draft `script.txt`, `sources.md`, and `pinned_comment.txt`.
+   - Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required; reports `108-120 WPM` runtime range) + `tools/tts_scrub.py`.
+   - Pass `fact-script-director.md` (**including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN`** -> `VERDICT: APPROVED`).
+   - **HARD STOP (`SCRIPT_GATE` - END OF PHASE 1):** Present the clean spoken-only script (or audio), word count, `108-120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**. Visuals are generated externally by the user's Google Flow script-to-visuals tool.
+
+## Phase 2: Pull from Drive, Asset QC, Render, Master & Deliver
+
+1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from external Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
+2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` -> `words.json`, and snap visual beats to real spoken timestamps via `tools/anchor_words.py --strict`.
+3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), verify India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
+4. Run `engine/build_subtitles.py`, `engine/render_geo.py --validate-only` (`0 error(s)`), render `silent.mp4`, and master via `mix_audio.py` (`-14.0 +/- 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1-2 hard `silence_drops`).
+5. Pass full-video `visual-qa-director.md` (`VERDICT: APPROVED`), upload `final_<slug>.mp4` + `thumbnail_<slug>.png` to `Channel2_Pipeline/outbox/`, update `covered_topics.md`, and share Drive links + `pinned_comment.txt` + Unlisted Copyright Check reminder.
+
+## Hard Bans
+
+- Separate Drive workspace (`Channel2_Pipeline/` only; never `Video_Pipeline/`).
+- India Map Sovereignty (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside `IND`).
+- Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
+- **Zero 3-second `ai_loop` videos** anywhere in Phase 1 or Phase 2.
+- **Zero prompt generation, scene staging, or `prompts.json` in Phase 1** - stop strictly after `SCRIPT_GATE`.
+- Never skip `TOPIC_GATE`, `SCRIPT_GATE`, Stage 4.5 `asset-qc-director`, or final `visual-qa-director`.
