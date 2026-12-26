@@ -1,14 +1,13 @@
 # Channel 2 — Colored 2D Ink Geopolitics Explainer Pipeline
 
-Fast, credible, conversational English geopolitics explainer system featuring a **permanent recurring Colored 2D Ink Narrator (60-pose library, `<= 20%` screen-time cap)**, **per-video dynamic cast**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, **real Playwright article screenshots**, **YouTube Data API v3 outlier radar**, and **offline India-accurate maps**.
+Fast, credible, conversational geopolitics explainer system featuring **pure photorealistic DSLR visuals (via Google Flow)**, **animated India-accurate offline maps**, **HyperFrames motion graphics**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **YouTube Data API v3 outlier radar**.
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
 - `voice_style.md` — Conversational, high-retention voice system (*"The Calm Archivist with a Dry Smirk"*).
 - `visual_style.md` — Colored 2D Ink Explainer visual & motion bible (`2s/4s` pacing, `focus_target` camera moves, transitions, FX, India-POV maps).
 - `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `cast_manifest.json`, `words.json`).
-- `cast/narrator/` — **Permanent recurring Narrator** manifest (`cast_manifest.json`) and local poses (`.png` files gitignored).
-- `projects/` — Per-video workspace created from scratch (`projects/<slug>/cast/` holds each episode's dynamic cast).
+- `projects/` — Per-video workspace created from scratch (`projects/<slug>/cast/` holds any optional episode-specific cast).
 - `motion_design/` — Shared CSS tokens (`tokens.css`), pre-baked `assets/grain_tile.png`, offline `assets/gsap-3.14.2.min.js`, and local fonts for `render_continuous.py`.
 - `channels_radar.json` — Geopolitics competitor watchlist for YouTube Data API v3 velocity outlier tracking.
 - `covered_topics.md` — Channel 2 deduplication log.

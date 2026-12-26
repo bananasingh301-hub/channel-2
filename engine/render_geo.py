@@ -5,7 +5,7 @@ render_geo.py - Pure Photorealistic DSLR Motion Renderer for Channel 2 (Geopolit
 Combines Pure Photorealistic DSLR Documentary craft with kinetic camera/transition/FX motion:
   - Pure Photorealistic DSLR style ("dslr" default; legacy "ink"/"style1"/"style3" backward-compatible)
   - Auto shallow-DoF blur (plate_blur: "auto" -> 0px sharp when actors: [], sigma=4.8px with foreground subject)
-  - Permanent recurring Narrator (cast/narrator/, legacy ink only, <= 20% cap) + per-video dynamic cast
+  - Optional per-video dynamic cast (episode-specific characters only)
   - Strict body-locked, naturally spaced acting life: Whisper-synced / speaking_windows lip-sync
     with breathing gaps (lip_open_s=0.22, lip_gap_s=0.28) and pose-change settle gap
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
@@ -223,7 +223,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     plate_cap = 2 if runtime_s <= 65.0 else 3
     plate_counts: dict[str, int] = {}
     prev_plate_sig: tuple[str, str] | None = None
-    narrator_scenes = 0
     actor_scenes = 0
     blank_grid_cutouts = 0
     total_article_s = 0.0
@@ -261,21 +260,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             if ttype not in VALID_TRANSITIONS:
                 errs.append(f"[{sid}] Invalid transition_out.type '{ttype}'. Valid: {sorted(VALID_TRANSITIONS)}")
 
-        has_narrator = any(
-            isinstance(a, dict) and str(a.get("leader") or "").strip().lower() == "narrator"
-            for a in (s.get("actors") or [])
-        )
-        if not has_narrator and stype == "split":
-            for side_k in ("left", "right"):
-                panel = s.get(side_k) or {}
-                if any(
-                    isinstance(a, dict) and str(a.get("leader") or "").strip().lower() == "narrator"
-                    for a in (panel.get("actors") or [])
-                ):
-                    has_narrator = True
-                    break
-        if has_narrator:
-            narrator_scenes += 1
         has_any_actor = any(isinstance(a, dict) for a in (s.get("actors") or []))
         if not has_any_actor and stype == "split":
             has_any_actor = any(
@@ -286,17 +270,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             actor_scenes += 1
         sz_meta = meta.get("size")
         is_portrait_meta = isinstance(sz_meta, (list, tuple)) and len(sz_meta) == 2 and sz_meta[1] > sz_meta[0]
-        if (
-            runtime_s <= 65.0
-            and t0 < 2.5
-            and has_narrator
-            and not meta.get("allow_narrator_opener")
-            and (runtime_s >= 5.0 or s_idx == 0 or is_portrait_meta)
-        ):
-            errs.append(
-                f"[{sid}] Boring Short opener blocked: do not place permanent narrator in the opening 0-3s hook. "
-                "Open frame 0.00s on a concrete unified visual gag/object plate or action beat."
-            )
         if (runtime_s <= 65.0 or is_portrait_meta) and t0 < 0.25 and stype == "cutout" and not meta.get("allow_static_opener") and (runtime_s >= 5.0 or is_portrait_meta):
             if not (_has_camera_motion(s) or s.get("fx") or s.get("cards") or s.get("stat_card")):
                 errs.append(
@@ -420,15 +393,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             "Generate literal story-matched DSLR plates (or legacy ink plates) via Google Flow."
         )
 
-    if len(scenes) >= 5:
-        narr_share = narrator_scenes / float(len(scenes))
-        max_narr = int(math.floor(len(scenes) * 0.20))
-        if narrator_scenes > max_narr:
-            errs.append(
-                f"Narrator screen-time cap exceeded: narrator appears in {narrator_scenes}/{len(scenes)} scenes "
-                f"({narr_share * 100.0:.1f}% > compulsory 20.0% max, allow <= {max_narr} scenes). "
-                "Replace excess narrator beats with episode characters, fresh story plates, maps, article clippings, or props."
-            )
     if len(scenes) >= 6 and not meta.get("allow_high_cutout_ratio"):
         actor_share = actor_scenes / float(len(scenes))
         max_actor = int(math.floor(len(scenes) * 0.40))
@@ -590,12 +554,12 @@ def _is_actor_speaking(
     want_sync = actor.get("lip_sync")
     if want_sync is False:
         return False, False, 999.0
-    if want_sync is None and not actor.get("talk_pose") and leader != "narrator":
+    if want_sync is None and not actor.get("talk_pose"):
         return False, False, 999.0
 
     if not subs:
         return False, False, 999.0
-    actor_spk = str(actor.get("speaker") or ("host" if leader == "narrator" else leader)).lower()
+    actor_spk = str(actor.get("speaker") or leader).lower()
     for cue in subs:
         if not (float(cue.get("start", 0.0)) <= global_t <= float(cue.get("end", 0.0))):
             continue

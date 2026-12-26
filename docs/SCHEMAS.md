@@ -4,10 +4,9 @@ Canonical JSON structures produced and consumed across the Channel 2 Colored 2D 
 
 ---
 
-## 1. Cast Manifests (`cast/narrator/cast_manifest.json` & `projects/<slug>/cast/cast_manifest.json`)
+## 1. Cast Manifest (`projects/<slug>/cast/cast_manifest.json`)
 
-- **Permanent Recurring Narrator:** `cast/narrator/cast_manifest.json` (reused in every video; **60-pose library** = 20 base poses × 3 pixel-locked states `base`, `<pose>_talk`, `<pose>_blink` in `cast/narrator/ink/<pose>.png`).
-- **Per-Video Dynamic Cast:** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
+- **Per-Video Dynamic Cast (Optional):** `projects/<slug>/cast/cast_manifest.json` (episode-specific characters in `projects/<slug>/cast/<leader>/ink/<pose>.png`).
 
 ```json
 {
@@ -83,14 +82,14 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
       "camera": {
         "keys": [
           {"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]},
-          {"t": 2.8, "zoom": 1.45, "focus_target": "narrator:head", "ease": "ease_in_out_cubic"}
+          {"t": 2.8, "zoom": 1.45, "focus_target": "envoy_a:head", "ease": "ease_in_out_cubic"}
         ],
         "handheld": false
       },
       "actors": [
         {
-          "id": "narrator",
-          "leader": "narrator",
+          "id": "envoy_a",
+          "leader": "envoy_a",
           "x": 0.30,
           "y": 0.96,
           "height_frac": 0.74,
@@ -139,7 +138,7 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 ```
 
 ### Lightweight Acting Fields on `scenes[].actors[]` (All Optional, Strict Same-Stance)
-- `lip_sync`: `true` (default for `leader: "narrator"` when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (default `"host"` for narrator).
+- `lip_sync`: `true` (when `subtitles[]` exist) — locks open-mouth swaps strictly to active Whisper words matching `speaker` (defaulting to the actor's `leader`).
 - `speaking_windows`: `[[t0, t1], ...]` — explicit local scene-second windows for lip-sync (overrides subtitle auto-sync).
 - `lip_open_s` (default `0.22`), `lip_gap_s` (default `0.28`), `pose_settle_gap_s` (default `0.25`) — spaced conversational rhythm with a clean closed-mouth gap between flaps and after pose swaps.
 - `talk_pose` / `blink_pose`: **MUST match the exact same body stance** (e.g., `explaining` -> `explaining_talk` / `explaining_blink`). Auto-checks `<cur_pose>_talk` and `<cur_pose>_blink` ONLY (zero cross-stance fallback; falls back cleanly to `<cur_pose>` if PNG doesn't exist).
@@ -154,7 +153,6 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 ### Key Guardrails Enforced by `render_geo.py --validate-only`
 - `meta.size`: even integers `>= 160x120`; `meta.fps`: `1..60`.
 - `style`: `"ink"` (default), `"style1"`, or `"style3"`; zero `style1`/`style3` mixing inside the same frame. *(Use `"style3"` on plate-only / map / article / connector beats unless matching `style3` actor cutouts exist.)*
-- **Compulsory `<= 20%` Narrator Cap:** On `>= 5` scenes, `leader: "narrator"` may appear in at most `floor(0.20 * len(scenes))` scenes (including `split` panels).
 - **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 blank-grid `cutout` scene without a `plate` per episode (`>= 4` scenes).
 - **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion are rejected; any `cutout`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
 - **Hard `<= 20.0s` Total Article Cap & Real Screenshots:** Total combined `type: "article"` duration across the entire video MUST be `<= 20.0s`. Every `type: "article"` scene requires a real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.

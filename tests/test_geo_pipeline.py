@@ -132,12 +132,14 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertTrue(clusters[0]["verified_2_sources"])
         self.assertGreater(clusters[0]["severity_score"], 0)
 
-    def test_cast_manager_permanent_narrator_and_pixel_locked_acting(self):
-        global_m = cast_manager.load_manifest()
-        self.assertIn("narrator", global_m["leaders"])
-
-        pr_talk = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "explaining_talk", "white")
-        pr_blink = cast_manager.build_flow_prompt("narrator", global_m["leaders"]["narrator"], "ink", "neutral_blink", "white")
+    def test_cast_manager_dynamic_cast_and_pixel_locked_acting(self):
+        sample_cfg = {
+            "display_name": "Generic Envoy A",
+            "outfit_lock": "navy suit, red tie",
+            "appearance_lock": "short dark hair, round glasses",
+        }
+        pr_talk = cast_manager.build_flow_prompt("envoy_a", sample_cfg, "ink", "explaining_talk", "white")
+        pr_blink = cast_manager.build_flow_prompt("envoy_a", sample_cfg, "ink", "neutral_blink", "white")
         self.assertIn("ZERO hand movement", pr_talk)
         self.assertIn("ZERO hand movement", pr_blink)
         self.assertNotIn("#111111", pr_talk)
@@ -188,7 +190,6 @@ class TestChannel2Pipeline(unittest.TestCase):
                 cast_dir=cdir,
             )
             manifest = cast_manager.load_manifest(cast_dir=cdir)
-            self.assertIn("narrator", manifest["leaders"])
             self.assertIn("envoy_a", manifest["leaders"])
             raw = td / "raw.png"
             im = Image.new("RGB", (200, 300), (255, 255, 255))
@@ -205,7 +206,7 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertTrue(Path(qc_rep["qc_cutouts"]).is_file())
 
     def test_acting_spaced_lip_sync_pose_settle_and_auto_dof_blur(self):
-        act = {"leader": "narrator", "speaking_windows": [[0.0, 2.0]], "lip_open_s": 0.22, "lip_gap_s": 0.28, "pose_settle_gap_s": 0.25}
+        act = {"leader": "envoy_a", "speaking_windows": [[0.0, 2.0]], "lip_open_s": 0.22, "lip_gap_s": 0.28, "pose_settle_gap_s": 0.25}
         self.assertTrue(render_geo._is_actor_speaking(act, 0.10, 0.10, None, pose_tau=1.0)[1])
         self.assertFalse(render_geo._is_actor_speaking(act, 0.35, 0.35, None, pose_tau=1.0)[1])
         self.assertTrue(render_geo._is_actor_speaking(act, 0.55, 0.55, None, pose_tau=1.0)[1])
@@ -214,7 +215,7 @@ class TestChannel2Pipeline(unittest.TestCase):
         # Verify plate_blur="auto" actually blurs when Channel 2 leader actor is present
         sharp = np.zeros((64, 64, 3), dtype=np.uint8)
         sharp[:, 32:] = 255
-        blurred = procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": "auto"}, [{"leader": "narrator"}])
+        blurred = procedural_fx.apply_subject_dof_blur(sharp, {"plate_blur": "auto"}, [{"leader": "envoy_a"}])
         self.assertFalse(np.array_equal(sharp, blurred))
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -225,7 +226,7 @@ class TestChannel2Pipeline(unittest.TestCase):
             for p in (p_point, p_exp_talk):
                 Image.new("RGBA", (60, 100), (200, 150, 80, 255)).save(p)
             a2 = {
-                "leader": "narrator",
+                "leader": "envoy_a",
                 "pose": "pointing",
                 "pose_paths": {"pointing": str(p_point), "explaining_talk": str(p_exp_talk)},
             }
@@ -350,17 +351,15 @@ class TestChannel2Pipeline(unittest.TestCase):
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
                 "scenes": [
-                    {"id": "c1", "start": 0.0, "end": 1.8, "type": "cutout", "style": "ink", "plate": "sp1.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "c2", "start": 1.8, "end": 3.6, "type": "cutout", "style": "ink", "plate": "sp1.png", "camera_angle": "OTS", "actors": [{"leader": "narrator"}]},
+                    {"id": "c1", "start": 0.0, "end": 1.8, "type": "cutout", "style": "ink", "plate": "sp1.png", "actors": [{"leader": "envoy_a"}]},
+                    {"id": "c2", "start": 1.8, "end": 3.6, "type": "cutout", "style": "ink", "plate": "sp1.png", "camera_angle": "OTS", "actors": [{"leader": "envoy_a"}]},
                     {"id": "c3", "start": 3.6, "end": 5.4, "type": "split", "style": "ink", "left": {"plate": "sp1.png"}, "right": {"plate": "sp2.png"}},
                     {"id": "c4", "start": 5.4, "end": 7.2, "type": "map", "style": "ink"},
                     {"id": "c5", "start": 7.2, "end": 9.0, "type": "article", "style": "ink", "source": "ISRO", "screenshot_path": str(real_shot)},
                 ],
             }
             cap_errs = render_geo.validate_blueprint(cap_bp)
-            self.assertTrue(any("narrator screen-time cap" in e.lower() for e in cap_errs), f"Missing narrator cap err: {cap_errs}")
             self.assertTrue(any("including split panels" in e.lower() for e in cap_errs), f"Missing split plate err: {cap_errs}")
-            self.assertEqual(len(cast_manager.NARRATOR_ACTING_POSES), 60)
 
             cut_png = td / "actor.png"
             cim = Image.new("RGBA", (120, 220), (0, 0, 0, 0))
@@ -387,12 +386,12 @@ class TestChannel2Pipeline(unittest.TestCase):
                     {
                         "id": "s03", "start": 2.0, "end": 3.0, "type": "cutout", "style": "ink",
                         "headline": "KEY SHIFT",
-                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "narrator:head"}]},
-                        "actors": [{"id": "narrator", "leader": "narrator", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "HOST", "speaking_windows": [[0.1, 0.9]], "blink_times": [0.5]}],
+                        "camera": {"keys": [{"t": 0.0, "zoom": 1.0, "pan": [0.5, 0.5]}, {"t": 0.9, "zoom": 1.6, "focus_target": "envoy_a:head"}]},
+                        "actors": [{"id": "envoy_a", "leader": "envoy_a", "image_path": str(cut_png), "x": 0.3, "y": 0.96, "height_frac": 0.72, "enter": "slide_left", "label": "ENVOY", "speaking_windows": [[0.1, 0.9]], "blink_times": [0.5]}],
                         "stat_card": {"value": "$50B", "label": "TRADE DEAL", "anchor": "top-right"},
                         "fx": [
                             {"kind": "pointer_label", "text": "KEY POINT", "label_pos": [0.22, 0.28], "target_pos": [0.35, 0.45], "start": 0.1, "end": 0.9},
-                            {"kind": "sweat_drops", "attach_to": {"id": "narrator"}, "start": 0.2, "end": 0.8},
+                            {"kind": "sweat_drops", "attach_to": {"id": "envoy_a"}, "start": 0.2, "end": 0.8},
                         ],
                     },
                 ],
@@ -408,66 +407,7 @@ class TestChannel2Pipeline(unittest.TestCase):
     def test_quality_upgrade_opener_cutout_ratio_portrait_article_and_bgm_defaults(self):
         with tempfile.TemporaryDirectory() as tmp:
             td = Path(tmp)
-            # 1) Boring Short narrator opener blocked at t0=0.0 and t0=2.0, allowed at t0=2.5 or override
-            short_opener_0 = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "map", "style": "ink"},
-                ],
-            }
-            errs_0 = render_geo.validate_blueprint(short_opener_0)
-            self.assertTrue(any("boring short opener" in e.lower() for e in errs_0), errs_0)
-
-            short_opener_2 = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png"},
-                    {"id": "s2", "start": 2.0, "end": 4.0, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s3", "start": 4.0, "end": 7.0, "type": "map", "style": "ink"},
-                ],
-            }
-            errs_2 = render_geo.validate_blueprint(short_opener_2)
-            self.assertTrue(any("boring short opener" in e.lower() for e in errs_2), errs_2)
-
-            short_opener_25 = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.5, "type": "map", "style": "ink"},
-                    {"id": "s2", "start": 2.5, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s3", "start": 4.5, "end": 7.5, "type": "map", "style": "ink"},
-                    {"id": "s4", "start": 7.5, "end": 10.5, "type": "map", "style": "ink"},
-                ],
-            }
-            self.assertEqual(render_geo.validate_blueprint(short_opener_25), [])
-
-            short_opener_override = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0, "allow_narrator_opener": True},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "map", "style": "ink"},
-                ],
-            }
-            self.assertFalse(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(short_opener_override)))
-
-            # Tiny 1-scene Short with narrator at s_idx == 0 is still blocked, and portrait Short at s_idx == 1 is blocked too
-            tiny_opener = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 2.0},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                ],
-            }
-            self.assertTrue(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(tiny_opener)))
-            tiny_portrait_s2 = {
-                "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 3.0},
-                "scenes": [
-                    {"id": "s1", "start": 0.0, "end": 1.0, "type": "map", "style": "ink"},
-                    {"id": "s2", "start": 1.0, "end": 3.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                ],
-            }
-            self.assertTrue(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(tiny_portrait_s2)))
-
-            # 2) Unified visual-gag ratio cap (<= 40% cutout-actor scenes, incl. split panel actors)
+            # 1) Unified visual-gag ratio cap (<= 40% cutout-actor scenes, incl. split panel actors)
             def _make_ratio_bp(n_actor: int, use_split_actor: bool = False, override: bool = False):
                 scenes = []
                 for i in range(6):

@@ -6,7 +6,7 @@ description: Renders Channel 2 Colored 2D Ink Explainer scenes (render_geo.py + 
 
 Defer visual grammar and easing rules to `visual_style.md` and `docs/SCHEMAS.md`.
 
-1. **Permanent Narrator + Per-Video Cutouts & Stage 4.5 2-Sheet Asset QC:**
+1. **Per-Video Cutouts (Optional) & Stage 4.5 2-Sheet Asset QC:**
    - `python engine/cast_manager.py --project projects/<slug> import-cutout <raw.png> --leader <id> --style ink --pose <pose> --bg white`
    - Pass `--base-pose <base.png>` for every `_talk` / `_blink` cutout so body/hands stay 100% pixel-locked.
    - `python engine/asset_qc.py build-sheets projects/<slug>/geo_blueprint.json --assets-dir projects/<slug> --out-dir projects/<slug>/qc_sheets`
@@ -20,6 +20,6 @@ Defer visual grammar and easing rules to `visual_style.md` and `docs/SCHEMAS.md`
    - Reuse `motion_design/tokens.css`, pre-baked `motion_design/assets/grain_tile.png` (never live SVG `<feTurbulence>`), and `data/world_countries_ind_10m.geojson` for all maps.
    - Use continuous connectors (`red_bar_slit`, `orb_color_flood`, `portal_rewind`, `line_to_route`, `india_map_camera`) — zero blank slide resets.
 4. **Validate, Render (`render_geo.py`) & QA Contact Sheets:**
-   - `python engine/render_geo.py projects/<slug>/geo_blueprint_timed.json --validate-only` (`0 error(s)` required — enforces `2.0s` static / `4.0s` active / `6.0s` map & article caps, `<= 20%` narrator cap, blank-grid cap, disk file existence, and style lock)
+   - `python engine/render_geo.py projects/<slug>/geo_blueprint_timed.json --validate-only` (`0 error(s)` required — enforces `2.0s` static / `4.0s` active / `6.0s` map & article caps, blank-grid cap, disk file existence, and style lock)
    - `python engine/render_geo.py projects/<slug>/geo_blueprint_timed.json --out projects/<slug>/silent.mp4`
    - `python engine/qa_sheets.py projects/<slug>/final.mp4 --full-video --blueprint projects/<slug>/geo_blueprint_timed.json --out-prefix projects/<slug>/qa_sheets`

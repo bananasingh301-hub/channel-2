@@ -3,10 +3,10 @@
 audit_channel2.py - Automated repository self-audit for Channel 2 (Colored 2D Ink Explainer).
 
 Verifies:
-  1. All required docs, permanent narrator cast manifest, schemas, QA plugin/agents, data, and engine files exist.
+  1. All required docs, schemas, QA plugin/agents, data, and engine files exist.
   2. Critical JSON configs parse cleanly.
   3. Zero Channel 1 leaks, retired sprite-sheet rules, or hardcoded E:\\channel 2 paths in active docs/skills.
-  4. Canonical doc & code invariants (Colored 2D Ink, permanent narrator, 2s/4s pacing, India sovereignty, Gear 4 audio guard) never regress.
+  4. Canonical doc & code invariants (Colored 2D Ink, 2s/4s pacing, India sovereignty, Gear 4 audio guard) never regress.
   5. India map sovereignty verified mathematically via india_map.verify_india_sovereignty().
   6. Syntax-checks all Channel 2 *.py files and runs --help smoke checks on every CLI tool.
 """
@@ -28,7 +28,6 @@ REQUIRED_FILES = [
     "voice_style.md",
     "visual_style.md",
     "docs/SCHEMAS.md",
-    "cast/narrator/cast_manifest.json",
     "motion_design/tokens.css",
     "motion_design/assets/grain_tile.png",
     "channels_radar.json",
@@ -61,7 +60,6 @@ for rel in REQUIRED_FILES:
 for rel_json in (
     "channels_radar.json",
     "audio_library/manifest.json",
-    "cast/narrator/cast_manifest.json",
     ".agents/plugins/geo-qa/plugin.json",
 ):
     p = ROOT / rel_json
@@ -118,7 +116,7 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
 
 REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
-    "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path", "lock_acting_variant"],
+    "engine/cast_manager.py": ["Colored 2D ink explainer", "resolve_pose_path", "lock_acting_variant"],
     "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "render_completed", "blank_grid_cutouts", "disabled in v2"],
     "tools/strip_for_flow.py": ["strip_script_for_flow", "HYPERFRAME", "ARTICLE", "MAP"],
     "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA", '"ink"'],
