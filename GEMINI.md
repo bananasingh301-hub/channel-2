@@ -2,11 +2,12 @@
 
 > **Backup Notice:** The previous v1 pipeline (with 3-second `ai_loop` clips, `geo-designer`, `geo-shot-list-gatekeeper`, and Google Flow `prompts.json` generation) is preserved untouched on branch `v1-previous-version`.
 
-## 1. Core Pipeline Architecture (v2 — Script-First, Zero `ai_loop`)
+## 1. Core Pipeline Architecture (v2 — Script-First, Zero `ai_loop`, Zero Cutout Narrator)
 
 Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45–58s) geopolitics explainers in urban Indian **Hinglish** (`hi-IN`) using Google Drive workspace `Channel2_Pipeline/`.
 
 * **Phase 1 stops strictly after `SCRIPT_GATE`.** Do **NOT** generate `prompts.json`, run scene staging, call `geo-designer`, call `geo-shot-list-gatekeeper`, or plan 3-second `ai_loop` videos.
+* **Zero On-Screen Narrator Cutouts:** The narrator character does **not** appear in any scene (`0` narrator scenes). All story visuals come from Google Flow still images, animated maps, HyperFrames motion graphics, and real Playwright articles.
 * **Preserved Core Visual Systems (NEVER Removed):**
   * **Animated India-Sovereign Maps** (`engine/india_map.py`, `engine/map_engine.py`, `data/world_countries_ind_10m.geojson`) — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`.
   * **HyperFrames & Motion Graphics** (`motion_design/`, `engine/render_continuous.py`, `engine/motion_cards.py`, `engine/card_3d.py`, `engine/cinematic_fx.py`, `engine/procedural_fx.py`).
@@ -41,7 +42,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 * `.agents/skills/geo-audio-designer/SKILL.md` — Phase 2 mastering (`mix_audio.py`: `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1–2 hard `silence_drops`).
 * `.agents/plugins/geo-qa/agents/` — `fact-script-director.md`, `asset-qc-director.md`, `visual-qa-director.md`.
 
-*(Removed in v2: `geo-designer`, `geo-shot-list-gatekeeper`, `tools/flow_scraper.py`, and all 3-second `ai_loop` video rules.)*
+*(Removed in v2: `geo-designer`, `geo-shot-list-gatekeeper`, `tools/flow_scraper.py`, on-screen narrator cutouts, and all 3-second `ai_loop` video rules.)*
 
 ---
 
@@ -63,7 +64,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 ## 5. Phase 2 Workflow (Drive Assets + Maps + HyperFrames + Articles → Render → Master → Deliver)
 
-1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from the user's Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
+1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from the user's Google Flow tool only — **no 3-second `ai_loop` videos, no on-screen narrator cutouts**) and `Channel2_Pipeline/audio_library/` from Drive.
 2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` → `words.json`, and snap all visual beats (Flow images + animated maps + HyperFrames + articles) to real spoken timestamps with `tools/anchor_words.py --strict`.
 3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16; obey runtime-scaled cap), render HyperFrames motion graphics/connectors (`motion_design/`, `render_continuous.py`, `motion_cards.py`), verify animated India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md`.
 4. Run `engine/build_subtitles.py`, `engine/render_geo.py --validate-only`, render `silent.mp4`, and master via `mix_audio.py`.
@@ -76,6 +77,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 * Separate Drive workspace (`Channel2_Pipeline/` only; never `Video_Pipeline/`).
 * India Map Sovereignty (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside `IND`).
 * Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
+* **Zero on-screen narrator cutouts** (`0` narrator scenes).
 * **Zero 3-second `ai_loop` videos** anywhere in the pipeline.
 * **Zero prompt generation (`prompts.json`), scene designer, or shot-list gatekeeper in Phase 1.**
 * Never exceed the runtime-scaled caps for HyperFrames, Animated Maps, or Playwright Articles.
