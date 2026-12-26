@@ -1,13 +1,13 @@
 ---
 name: geo-script-writer
-description: Writes story-first, high-retention Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, 108-120 WPM; 45-58s 9:16 Shorts locked to Style 1 Breathless Domino Flow or Style 5 Crime-Scene Rewind, or 5-12 min 16:9) with runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues, verified sources.md, TTS-scrubbed script_tts.txt, and a stripped visuals-only script_for_flow.txt for Google Flow.
+description: Writes deeply researched, story-first Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, 108-120 WPM; both Format A 45-58s Shorts and Format C 5-12 min Long-Form locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) using a strict 2-pass write-first-then-tag workflow, runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues, verified sources.md, TTS-scrubbed script_tts.txt, and a stripped visuals-only script_for_flow.txt for Google Flow.
 ---
 # Geo Script Writer (Channel 2)
 
-**Single Source of Truth:** Follow `voice_style.md` for all voice, pacing (`108–120 WPM`), and storytelling rules, and `GEMINI.md` for production constraints.
+**Single Source of Truth:** Follow `voice_style.md` for all voice, pacing (`108–120 WPM`), research depth, and storytelling rules, and `GEMINI.md` for production constraints.
 
-## Locked Shorts Style Rule (Format A)
-For every 45–58s Short, write strictly in **Style 1 (Breathless Domino Flow)** or **Style 5 (Crime-Scene Rewind — Consequence First)** (or a blend of both), per `voice_style.md` Section 2 & 4. Never write flat textbook summaries or Wikipedia-bio openers.
+## Locked Narrative Style Rule (Format A Shorts AND Format C Long-Form)
+For **both** 45–58s Shorts and 5–12 min Long-Form explainers, write strictly in **Style 1 (Breathless Domino Flow)** and **Style 5 (Crime-Scene Rewind — Consequence First)** per `voice_style.md` Section 2 & 4 (on Long-Form: Style 5 cold open on a named casualty → Style 1 domino body → hidden mechanism/loophole reveal → Plant & Payoff callback). Never write flat textbook summaries or Wikipedia-bio openers.
 
 ## Runtime-Scaled Special-Visual Caps (HARD RULE)
 Keep **~85–90%+** of spoken words for Google Flow visuals. Scale `[HYPERFRAME:]`, `[MAP:]`, and `[ARTICLE:]` strictly to video length:
@@ -25,12 +25,19 @@ Keep **~85–90%+** of spoken words for Google Flow visuals. Scale `[HYPERFRAME:
 - `projects/<slug>/sources.md` — `>= 2` independent credible HTTPS URLs (or 1 primary official gov/UN doc) per factual claim.
 - `projects/<slug>/pinned_comment.txt` — 1 sharp, balanced Hinglish debate question.
 
-## Mandatory Pre-Draft & Lint Workflow
-1. **Write Backwards From the Payoff:** Lock the sharpest ending consequence first, then open with either **Style 5 (Consequence-First Rewind)** or **Style 1 (Breathless Domino Flow)**.
-2. **Enforce Anti-News-Bulletin Lock (`voice_style.md` Section 2):** Zero wire-headline openers, zero bio clutter, zero meta-signposting (*"asli twist yeh hai"*), zero obvious filler, max 3 beats on `<60s` Shorts (`~90–110` words), max 1 number/date per spoken sentence.
-3. **Tag Special Visual Lines Within Scaled Caps:** Put `[MAP: ...]`, `[HYPERFRAME: ...]`, or `[ARTICLE: ...]` on its own line immediately above the exact short spoken line it covers, strictly inside the runtime-scaled caps above.
-4. **Run Linter, TTS Scrub & Flow Stripper:**
-   - `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required)
-   - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
-   - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
-5. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show the clean full spoken read-through (for `Finn` narration), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` breakdown verifying it stays inside the runtime-scaled caps, word count, `108–120 WPM` runtime range, and `pinned_comment.txt` — then **STOP**.
+## Mandatory 3-Step Research → Pure Story → Tagging Workflow
+1. **Deep Web Research Pass (BEFORE Writing a Single Line):**
+   - Never rely only on a competitor YouTube video's summary. Research primary, economic, and defence sources (`PIB`, think tanks, financial press, trade/ministry docs) to lock:
+     - **Named real-world casualties/entities** (specific companies, contracts, ports, trade councils).
+     - **At least 1 hidden structural mechanism or loophole** (treaty clause, tariff asymmetry, legal backdoor) that delivers a genuine *"Wait — I didn't know THAT!"* reveal.
+     - **A multi-step domino chain** (*Action A → Retaliation B → Escalation C → Backfire D*).
+2. **Pass 1 — Write Pure Story First (ZERO Visual Tags):**
+   - Lock the ending Plant & Payoff first, then draft the **entire spoken Hinglish script with zero `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` tags** so the Style 5 + Style 1 rhythm stays completely unbroken.
+   - Enforce Anti-News-Bulletin Lock (`voice_style.md` Section 2): zero wire-headline openers, zero bio clutter, zero meta-signposting (*"asli twist yeh hai"*), zero obvious filler, max 1 number/date per spoken sentence.
+3. **Pass 2 — Insert Runtime-Scaled Tags, Lint & Strip for Flow:**
+   - Only after the spoken story is locked, place `[MAP: ...]`, `[HYPERFRAME: ...]`, or `[ARTICLE: ...]` on its own line immediately above the exact short spoken lines they cover, strictly inside the runtime-scaled caps above.
+   - Run:
+     - `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required)
+     - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
+     - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
+4. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show the clean full spoken read-through (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` breakdown verifying it stays inside the runtime-scaled caps, word count, `108–120 WPM` runtime range, verified `sources.md`, and `pinned_comment.txt` — then **STOP**.
