@@ -84,6 +84,7 @@ Pair crisp hard cuts with kinetic transitions so 2-second pacing feels smooth, n
 - **Card Anchor Rule:** **NEVER** place a text box, badge, or stat card in the **center** covering the hero subject. Anchor callouts/stat cards strictly **`top-right`** or **`bottom-right`** above the subtitle safe zone.
 - **NO Cheap Repeated Stamps:** Keep on-screen graphics clean, minimal, and story-driven — no slapped-on rubber stamps.
 - **Voice-Switch `pose_cycle`:** On `[VOICE: <role>]` switches or skeptic questions, cycle **2–4 Pose-0-locked colored ink poses** in-place (`interval_s: 0.40–0.50`) with a crisp `0.10s` `±5%` squash-pop.
+- **HARD BAN:** Zero 3-second `ai_loop` videos, zero real-world news/official leader video/audio clips (`type: "clip"` disabled), zero lower-third source credits, and zero living-leader deepfake speech.
 - **Subtitle Safe Zone:** Keep HUDs/cards above `y = 0.80` (`16:9`) and `y = 0.68` (`9:16`). Subtitles sit at `y = 0.88` (`16:9`) / `y = 0.76` (`9:16`) — bold white with thick dark stroke, **`#FFD166` active spoken word** (`[HOST]`) and **`#7DD3FC` soft cyan** (`[VOICE:]` cameo).
 - **Gear-Matched Gag Density:** Gear 1 (playful ink gags) → Gear 2 (dry irony + occasional sweat-drop) → Gear 3 (crisp maps/charts/arrows) → Gear 4 (**ZERO** goofy bubbles/gags/meme SFX).
 

@@ -376,13 +376,9 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 errs.append(f"[{sid}] Map scene ({dur:.2f}s > 6.0s max hold) — split into a tighter zoom beat or cut.")
             _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "ai_loop":
-            cpath = str(s.get("clip_path") or "").strip()
-            if not cpath:
-                errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the loop MP4.")
-            elif check_files and not Path(cpath).is_file():
-                errs.append(f"[{sid}] Missing ai_loop clip_path on disk: '{cpath}'.")
-            _validate_actors_style(sid, s.get("actors") or [], style, errs)
-            _validate_stat_card(sid, s.get("stat_card"), errs)
+            errs.append(
+                f"[{sid}] 'ai_loop' scene type is disabled in v2 — Channel 2 forbids 3-second ai_loop videos."
+            )
         elif stype == "article":
             total_article_s += max(0.0, dur)
             if dur > 6.0 and not s.get("allow_long_hold"):
@@ -1075,17 +1071,9 @@ def _render_scene_rgb(
         ImageDraw.Draw(img).line([(half, 0), (half, H)], fill=(17, 17, 17) if style == "ink" else (255, 209, 102), width=6)
         rgb = np.asarray(img, dtype=np.uint8).copy()
     elif stype == "ai_loop":
-        sid_key = f"loop_{scene.get('id', id(scene))}"
-        if sid_key not in continuous_cache:
-            cpath = Path(scene["clip_path"])
-            if not cpath.is_file():
-                raise FileNotFoundError(f"[{scene.get('id', '?')}] ai_loop clip_path not found: {cpath}")
-            continuous_cache[sid_key] = _open_clip_frames(cpath, W, H)
-        lframes = continuous_cache[sid_key]
-        img = Image.fromarray(lframes[int(round(lt * fps)) % len(lframes)]) if lframes else _make_bg(W, H, style, scene.get("headline", ""))
-        for actor in scene.get("actors") or []:
-            _paste_actor(img, actor, style, lt, gt, dur, sprite_cache, cast_dir=cast_dir, actors_pos=actors_pos, subs=subs)
-        rgb = np.asarray(img, dtype=np.uint8).copy()
+        raise ValueError(
+            f"[{scene.get('id', '?')}] 'ai_loop' scene type is disabled in v2 — Channel 2 forbids 3-second ai_loop videos."
+        )
     elif stype == "continuous":
         sid_key = str(scene.get("id", id(scene)))
         if sid_key not in continuous_cache:
@@ -1128,7 +1116,7 @@ def _render_scene_rgb(
     zoom, pan_x, pan_y = _eval_camera(scene, lt, dur, actors_pos)
     rgb = _apply_camera_crop(rgb, zoom, pan_x, pan_y)
 
-    if scene.get("stat_card") and stype in ("cutout", "ai_loop", "map"):
+    if scene.get("stat_card") and stype in ("cutout", "map"):
         s_img = Image.fromarray(rgb)
         _draw_stat_card(s_img, scene["stat_card"], lt)
         rgb = np.asarray(s_img, dtype=np.uint8).copy()

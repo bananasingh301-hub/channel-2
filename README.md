@@ -19,7 +19,7 @@ Fast, credible, conversational English geopolitics explainer system featuring a 
 - `.agents/` — Channel 2 skills and QA plugin (`geo-qa/plugin.json` with `fact-script-director`, `asset-qc-director`, `visual-qa-director`).
 
 ## One-Time Local Setup
-2. Install dependencies: `pip install -r requirements.txt` and `playwright install chromium`.
+1. Install dependencies: `pip install -r requirements.txt` and `playwright install chromium`.
 
 ## Quick CLI Runbook
 1. **Topic Radar (YouTube Data API v3 + Tier-1 News):**
@@ -33,7 +33,7 @@ Fast, credible, conversational English geopolitics explainer system featuring a 
    python tools\tts_scrub.py projects\<slug>\script.txt --out projects\<slug>\script_tts.txt
    python tools\strip_for_flow.py projects\<slug>\script.txt --out projects\<slug>\script_for_flow.txt --manifest projects\<slug>\special_visuals_map.json
    ```
-3. **Real Article Screenshots, Flow Download, Cast & Stage 4.5 2-Sheet Asset QC:**
+3. **Real Article Screenshots, Cast & Stage 4.5 2-Sheet Asset QC:**
    ```powershell
    python engine\article_clip.py capture-url "<VERIFIED_URL>" --highlight "<exact phrase>" --out projects\<slug>\articles\src1.png
    python engine\cast_manager.py --project projects\<slug> register --leader <id> --name "Full Name" --outfit "..." --appearance "..."

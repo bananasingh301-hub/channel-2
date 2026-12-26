@@ -103,7 +103,7 @@ for f in doc_files:
 
 REQUIRED_DOCS_SYMBOLS = {
     "GEMINI.md": ["world_countries_ind_10m.geojson", "strip_for_flow.py", "audio_library/", "asset-qc-director", "lint_script.py", "motion_cards.py", "render_continuous.py"],
-    "visual_style.md": ["Colored 2D Ink", "2.0s", "4.0s", "focus_target", "red_bar_slit", "top-right", "grain_tile.png"],
+    "visual_style.md": ["Colored 2D Ink", "2.0s", "4.0s", "focus_target", "red_bar_slit", "top-right", "grain_tile.png", "HARD BAN"],
     ".agents/plugins/geo-qa/agents/fact-script-director.md": ["TWO_SOURCE_ACCURACY", "ZERO_CLIP_ZERO_DEEPFAKE", "VERDICT: APPROVED"],
     ".agents/plugins/geo-qa/agents/asset-qc-director.md": ["qc_plates.png", "qc_cutouts.png", "ASSET_QC_VERDICT: APPROVED"],
     ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["VISUAL_CONSISTENCY_AND_CLEAN_PLATES", "MANDATORY_2S_4S_PACING_AND_MOTION_GRAPHICS", "NO_LEADER_CLIPS_NO_AI_LOOP_AND_ARTICLE_CAP", "INDIA_MAP_SOVEREIGNTY_AND_QUALITY", "SUBTITLES_AND_AUDIO", "VERDICT: APPROVED"],
@@ -119,7 +119,8 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
 REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
     "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path", "lock_acting_variant"],
-    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "render_completed", "blank_grid_cutouts"],
+    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "render_completed", "blank_grid_cutouts", "disabled in v2"],
+    "tools/strip_for_flow.py": ["strip_script_for_flow", "HYPERFRAME", "ARTICLE", "MAP"],
     "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA", '"ink"'],
     ".agents/skills/geo-audio-designer/scripts/mix_audio.py": ["validate_gear4_sfx", "TARGET_TP = -1.5"],
 }

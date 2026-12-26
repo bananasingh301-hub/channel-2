@@ -34,20 +34,29 @@ INLINE_SPECIAL_RE = re.compile(
 ANY_TAG_RE = re.compile(r"\[[^\]]+\]")
 
 
+def _normalize_kind(raw_kind: str) -> str:
+    kind = raw_kind.upper()
+    return "HYPERFRAME" if kind == "MOTION" else kind
+
+
 def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
     """Return (clean_flow_script, special_visual_entries).
 
     Rules:
-      - A standalone [MAP: ...], [HYPERFRAME: ...], [MOTION: ...], or [ARTICLE: ...] line
-        claims the immediately following spoken line (so that spoken line is omitted from
-        script_for_flow.txt and logged in special_visual_entries).
-      - A spoken line containing an inline [MAP: ...], [HYPERFRAME: ...], [MOTION: ...],
-        or [ARTICLE: ...] tag is also omitted from script_for_flow.txt and logged.
+      - One or more consecutive standalone [MAP: ...], [HYPERFRAME: ...], [MOTION: ...],
+        or [ARTICLE: ...] lines (including cue lines accompanied only by [HOST]/[VOICE:...])
+        claim the immediately following spoken line so it is omitted from script_for_flow.txt
+        and every cue is logged in special_visual_entries.
+      - A spoken line containing one or more inline [MAP: ...], [HYPERFRAME: ...],
+        [MOTION: ...], or [ARTICLE: ...] tags is also omitted from script_for_flow.txt and
+        every pending/inline cue is logged in order.
+      - Any trailing standalone cues at EOF with no following spoken line are preserved in
+        special_visual_entries with an empty spoken_line rather than silently dropped.
       - All other spoken lines have [HOST] / bracket tags stripped and are kept in order.
     """
     flow_lines: list[str] = []
     special_entries: list[dict] = []
-    pending_cue: tuple[str, str, int] | None = None
+    pending_cues: list[tuple[str, str, int]] = []
 
     for lineno, raw in enumerate((script_text or "").splitlines(), start=1):
         s = raw.strip()
@@ -56,44 +65,50 @@ def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
 
         m_cue = SPECIAL_CUE_RE.match(s)
         if m_cue:
-            cue_kind = m_cue.group(1).upper()
-            if cue_kind == "MOTION":
-                cue_kind = "HYPERFRAME"
-            pending_cue = (cue_kind, m_cue.group(2).strip(), lineno)
+            cue_kind = _normalize_kind(m_cue.group(1))
+            cue_detail = m_cue.group(2).strip()
+            pending_cues.append((cue_kind, f"[{cue_kind}: {cue_detail}]", lineno))
             continue
 
-        # Check for inline special cue on a spoken line
-        m_inline = INLINE_SPECIAL_RE.search(s)
+        inline_matches = list(INLINE_SPECIAL_RE.finditer(s))
         spoken_clean = re.sub(r"\s+", " ", ANY_TAG_RE.sub("", s)).strip()
         if not spoken_clean:
+            for m_inline in inline_matches:
+                cue_kind = _normalize_kind(m_inline.group(1))
+                pending_cues.append((cue_kind, m_inline.group(0), lineno))
             continue
 
-        if m_inline:
-            cue_kind = m_inline.group(1).upper()
-            if cue_kind == "MOTION":
-                cue_kind = "HYPERFRAME"
-            special_entries.append({
-                "line": lineno,
-                "kind": cue_kind,
-                "cue": m_inline.group(0),
-                "spoken_line": spoken_clean,
-            })
-            pending_cue = None
-            continue
+        if pending_cues or inline_matches:
+            for cue_kind, cue_text, cue_lineno in pending_cues:
+                special_entries.append({
+                    "line": lineno,
+                    "cue_line": cue_lineno,
+                    "kind": cue_kind,
+                    "cue": cue_text,
+                    "spoken_line": spoken_clean,
+                })
+            pending_cues.clear()
 
-        if pending_cue is not None:
-            cue_kind, cue_detail, cue_lineno = pending_cue
-            special_entries.append({
-                "line": lineno,
-                "cue_line": cue_lineno,
-                "kind": cue_kind,
-                "cue": f"[{cue_kind}: {cue_detail}]",
-                "spoken_line": spoken_clean,
-            })
-            pending_cue = None
+            for m_inline in inline_matches:
+                cue_kind = _normalize_kind(m_inline.group(1))
+                special_entries.append({
+                    "line": lineno,
+                    "kind": cue_kind,
+                    "cue": m_inline.group(0),
+                    "spoken_line": spoken_clean,
+                })
             continue
 
         flow_lines.append(spoken_clean)
+
+    for cue_kind, cue_text, cue_lineno in pending_cues:
+        special_entries.append({
+            "line": None,
+            "cue_line": cue_lineno,
+            "kind": cue_kind,
+            "cue": cue_text,
+            "spoken_line": "",
+        })
 
     return "\n".join(flow_lines) + ("\n" if flow_lines else ""), special_entries
 

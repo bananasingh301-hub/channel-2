@@ -413,7 +413,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
                 "scenes": [
                     {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "map", "style": "ink"},
                 ],
             }
             errs_0 = render_geo.validate_blueprint(short_opener_0)
@@ -424,7 +424,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "scenes": [
                     {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png"},
                     {"id": "s2", "start": 2.0, "end": 4.0, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s3", "start": 4.0, "end": 7.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                    {"id": "s3", "start": 4.0, "end": 7.0, "type": "map", "style": "ink"},
                 ],
             }
             errs_2 = render_geo.validate_blueprint(short_opener_2)
@@ -435,8 +435,8 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "scenes": [
                     {"id": "s1", "start": 0.0, "end": 2.5, "type": "map", "style": "ink"},
                     {"id": "s2", "start": 2.5, "end": 4.5, "type": "cutout", "style": "ink", "plate": "p2.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s3", "start": 4.5, "end": 7.5, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
-                    {"id": "s4", "start": 7.5, "end": 10.5, "type": "ai_loop", "style": "ink", "clip_path": "l2.mp4"},
+                    {"id": "s3", "start": 4.5, "end": 7.5, "type": "map", "style": "ink"},
+                    {"id": "s4", "start": 7.5, "end": 10.5, "type": "map", "style": "ink"},
                 ],
             }
             self.assertEqual(render_geo.validate_blueprint(short_opener_25), [])
@@ -445,7 +445,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0, "allow_narrator_opener": True},
                 "scenes": [
                     {"id": "s1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png", "actors": [{"leader": "narrator"}]},
-                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"},
+                    {"id": "s2", "start": 2.0, "end": 5.0, "type": "map", "style": "ink"},
                 ],
             }
             self.assertFalse(any("boring short opener" in e.lower() for e in render_geo.validate_blueprint(short_opener_override)))
@@ -473,7 +473,7 @@ class TestChannel2Pipeline(unittest.TestCase):
                 for i in range(6):
                     t0, t1 = i * 2.0, (i + 1) * 2.0
                     if i == 0:
-                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "ai_loop", "style": "ink", "clip_path": "l1.mp4"})
+                        scenes.append({"id": f"s{i}", "start": t0, "end": t1, "type": "map", "style": "ink"})
                     elif i <= n_actor and use_split_actor and i == 1:
                         scenes.append({
                             "id": f"s{i}", "start": t0, "end": t1, "type": "split", "style": "ink",
@@ -666,8 +666,8 @@ class TestChannel2Pipeline(unittest.TestCase):
             "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
             "scenes": [
                 {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png"},
-                {"id": "s1", "start": 2.0, "end": 5.0, "type": "ai_loop", "clip_path": "l1.mp4"},
-                {"id": "s2", "start": 5.0, "end": 8.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+                {"id": "s1", "start": 2.0, "end": 5.0, "type": "map"},
+                {"id": "s2", "start": 5.0, "end": 8.0, "type": "map"},
             ],
         }
         self.assertTrue(any("kinetic cold open" in e.lower() for e in render_geo.validate_blueprint(static_short)))
@@ -684,20 +684,20 @@ class TestChannel2Pipeline(unittest.TestCase):
                 "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 40.0},
                 "scenes": [
                     opener,
-                    {"id": "s1", "start": 2.0, "end": 5.0, "type": "ai_loop", "clip_path": "l1.mp4"},
-                    {"id": "s2", "start": 5.0, "end": 8.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+                    {"id": "s1", "start": 2.0, "end": 5.0, "type": "map"},
+                    {"id": "s2", "start": 5.0, "end": 8.0, "type": "map"},
                 ],
             }
             self.assertEqual(render_geo.validate_blueprint(bp_ok), [], f"opener rejected: {opener}")
 
-        # 3) Mandatory ai_loop floor removed in v2: Shorts & long-form pass with zero ai_loop scenes
-        short_one_loop = {
+        # 3) Mandatory ai_loop floor removed & ai_loop scene type hard-banned in v2
+        short_no_loop_v2 = {
             "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 45.0},
             "scenes": [
                 {"id": "l1", "start": 0.0, "end": 3.0, "type": "map"},
             ],
         }
-        self.assertEqual(render_geo.validate_blueprint(short_one_loop), [])
+        self.assertEqual(render_geo.validate_blueprint(short_no_loop_v2), [])
 
         long_180_no_loop = {
             "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 180.0},
@@ -707,6 +707,20 @@ class TestChannel2Pipeline(unittest.TestCase):
             ],
         }
         self.assertEqual(render_geo.validate_blueprint(long_180_no_loop), [])
+
+        banned_loop_bp = {
+            "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 3.0},
+            "scenes": [
+                {"id": "bad1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+            ],
+        }
+        banned_errs = render_geo.validate_blueprint(banned_loop_bp)
+        self.assertTrue(any("disabled in v2" in e.lower() for e in banned_errs), banned_errs)
+        with self.assertRaises(ValueError):
+            render_geo._render_scene_rgb(
+                {"id": "bad1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+                0.5, 640, 360, 15, render_geo._find_font_path(), {}, {}, {}, None,
+            )
 
         # 4) plate_blur: "auto" (sigma=4.8 vs 0.0) & edge-case values
         rng_img = np.zeros((128, 128, 3), dtype=np.uint8)
@@ -883,6 +897,8 @@ class TestChannel2Pipeline(unittest.TestCase):
 
 
     def test_strip_for_flow_removes_map_hyperframe_article_lines(self):
+        import json
+        import subprocess
         import strip_for_flow
         sample = (
             "[HOST] Opening hook line for Google Flow.\n"
@@ -901,6 +917,53 @@ class TestChannel2Pipeline(unittest.TestCase):
             "Closing visual line for Google Flow.",
         ])
         self.assertEqual([e["kind"] for e in entries], ["MAP", "HYPERFRAME", "ARTICLE"])
+
+        # Edge cases: consecutive standalone cues, multi-inline, standalone+inline, cue-only [HOST] line,
+        # [VOICE:] + Devanagari, comments/blanks, and trailing orphan cue at EOF.
+        edge_sample = (
+            "# Script header comment\n\n"
+            "[HOST] भारत ने बड़ा फैसला लिया।\n"
+            "[MAP: bbox=66,22,84,38]\n"
+            "[HYPERFRAME: flip_counter | $2.3B]\n"
+            "[VOICE: analyst] Yeh line dono cues se covered hai.\n"
+            "[HOST] [MAP: bbox=1,2,3,4] [ARTICLE: Reuters | Dec 2026 | Deal] Inline multi cue line.\n"
+            "[MOTION: quote_vs_calendar | 2026]\n"
+            "[HOST] [ARTICLE: Mint | Dec 2026 | Rate] Combined standalone and inline.\n"
+            "[HOST] [MAP: bbox=10,20,30,40]\n"
+            "[HOST] Cue-only tag line claimed this sentence.\n"
+            "[HOST] Final Flow visual line!\n"
+            "[ARTICLE: PTI | Dec 2026 | Trailing]\n"
+        )
+        edge_flow, edge_entries = strip_for_flow.strip_script_for_flow(edge_sample)
+        self.assertEqual(
+            [ln for ln in edge_flow.splitlines() if ln.strip()],
+            ["भारत ने बड़ा फैसला लिया।", "Final Flow visual line!"],
+        )
+        self.assertEqual(
+            [e["kind"] for e in edge_entries],
+            ["MAP", "HYPERFRAME", "MAP", "ARTICLE", "HYPERFRAME", "ARTICLE", "MAP", "ARTICLE"],
+        )
+        self.assertEqual(edge_entries[-1]["spoken_line"], "")
+        self.assertIsNone(edge_entries[-1]["line"])
+
+        # Empty & comments-only inputs
+        self.assertEqual(strip_for_flow.strip_script_for_flow(""), ("", []))
+        self.assertEqual(strip_for_flow.strip_script_for_flow("# comment\n  \n"), ("", []))
+
+        # CLI --out and --manifest end-to-end
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            sp = td / "script.txt"
+            out_p = td / "script_for_flow.txt"
+            man_p = td / "special_visuals_map.json"
+            sp.write_text(sample, encoding="utf-8")
+            res = subprocess.run(
+                [sys.executable, str(ROOT / "tools" / "strip_for_flow.py"), str(sp), "--out", str(out_p), "--manifest", str(man_p)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertEqual(out_p.read_text(encoding="utf-8"), flow_txt)
+            self.assertEqual(json.loads(man_p.read_text(encoding="utf-8")), entries)
 
 if __name__ == "__main__":
     unittest.main()
