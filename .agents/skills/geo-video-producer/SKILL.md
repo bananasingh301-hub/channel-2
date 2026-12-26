@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (outputs full script + stripped script_for_flow.txt with map/hyperframe/article lines removed; no image prompt generation, no scene designer, and no 3-second ai_loop videos).
+description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (outputs full script + stripped script_for_flow.txt with map/hyperframe/article lines removed; no image prompt generation, no scene designer, and no 3-second ai_loop videos).
 ---
 # Geo Video Producer
 
@@ -12,7 +12,7 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 
 - **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108-120 WPM`: `~90-110` words = `45-58s` Short; `~540-600` words = 5 min; `~1,080-1,200` words = 10 min). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
-- **Story-First / Anti-News-Bulletin Lock (`voice_style.md` Section 2):** Write backwards from the payoff; **never invent a fake contradiction**. For Format A Shorts, pick **ONE** framing lens only per video (**Causal Domino Chain** OR **Visual-Anchor Hook** - never stack both) and give key numbers quick context/scale (no naked numbers). Keep Format C Long-Form untouched. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and obvious filler.
+- **Locked Shorts Styles (`voice_style.md` Section 2 & 4):** For Format A Shorts, write strictly in **Style 1 (Breathless Domino Flow — Curious Motion style, clause-welded with zero exit points)** or **Style 5 (Crime-Scene Rewind — open on the concrete real-world consequence first, then rewind to the geopolitical cause)**, or a blend of both. Never write flat news summaries, bio clutter, greetings, `"Imagine..."`, or meta-signposting (*"asli twist yeh hai"*).
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 - **Preserved Visual Systems:** Animated India-sovereign maps (`india_map.py` / `map_engine.py`), HyperFrames motion graphics (`motion_design/` / `render_continuous.py` / `motion_cards.py`), and Playwright article screenshots (`article_clip.py`) are **mandatory and kept intact** in Phase 2.
 
@@ -30,7 +30,7 @@ Phase 1 produces **only the script package** and stops immediately after `SCRIPT
    - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Story-First Script, Flow-Strip & `SCRIPT_GATE` (HARD STOP - END OF PHASE 1):**
-   - Follow `voice_style.md` + `.agents/skills/geo-script-writer/SKILL.md` to draft `script.txt` (tagging every map, HyperFrames motion graphic, and article line with `[MAP:]`, `[HYPERFRAME:]`, or `[ARTICLE:]`), `sources.md`, and `pinned_comment.txt`.
+   - Follow `voice_style.md` + `.agents/skills/geo-script-writer/SKILL.md` to draft `script.txt` in locked **Style 1** or **Style 5** (tagging every map, HyperFrames motion graphic, and article line with `[MAP:]`, `[HYPERFRAME:]`, or `[ARTICLE:]`), `sources.md`, and `pinned_comment.txt`.
    - Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required) + `tools/tts_scrub.py`.
    - Run `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json` to strip out all `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` lines, leaving **only the lines that need Google Flow visuals**.
    - Pass `fact-script-director.md` (**including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN`** -> `VERDICT: APPROVED`).

@@ -22,18 +22,15 @@
 Facts are ingredients, **not** a story. A factually accurate script that reads like a wire-news summary MUST be rejected before `SCRIPT_GATE`.
 
 1. **Write Backwards From the Payoff:** Lock the sharpest ending reveal/implication FIRST, then build the opening line to set it up. Never write forwards from a checklist of facts.
-2. **Natural, Fact-Grounded Hook (NEVER Invent a Fake Contradiction):**
-   - Pick the hook type that **genuinely exists in the verified facts** — never force or fabricate a contradiction if the story doesn't have one:
-     - **Mid-Action Scene / Shock:** Drop straight into a concrete high-stakes moment happening right now.
-     - **Curiosity Gap / Hidden Trigger:** Open on an unexpected move or hidden detail that makes the viewer ask *"Wait — why?"*
-     - **Real Contradiction (ONLY when genuinely present in the facts):** Put two clashing, verified realities side-by-side.
-   - **HARD BAN:** Flat wire-headline openers (*"X ne Y se deal sign ki..."*), greetings, `"Imagine..."`, leading calendar dates, and lazy meta-signposting (*"Lekin asli twist yeh hai..."*, *"asli shock yeh hai..."*).
-   - **3-Hook Internal Draft:** Draft 3 hook angles internally and pick the sharpest natural tension before locking `script.txt`.
+2. **Locked Format A Shorts Styles (ONLY Use Style 1 or Style 5 — or a Blend of Both):**
+   - **Style 1 — Breathless Domino Flow (Curious Motion Style):** Zero choppy full-stop resets. Every clause welds straight into the next using forward connectors (`kyunki`, `jahan`, `par`, `jiska matlab hai`, `isliye`) so the viewer never hits an exit point from second 0 to the final gut-punch.
+   - **Style 5 — Crime-Scene Rewind (Consequence First):** Skip the politics/headline opener completely. Open on the **concrete real-world consequence happening right now** (e.g., companies packing up offices, tankers rerouting, factories stalling), then rewind into the political/geopolitical blunder that triggered it and pay off the domino chain.
+   - **HARD BAN:** Flat wire-headline openers (*"X ne Y se deal sign ki..."*), Wikipedia bio labels (*"Former diplomat X bole..."*), greetings, `"Imagine..."`, leading calendar dates, and lazy meta-signposting (*"Lekin asli twist yeh hai..."*, *"asli shock yeh hai..."*). Never invent a fake contradiction if the facts don't support one.
 3. **3-Beat Shorts Micro-Story Budget (`45–58s`, `~90–110` words):**
-   - **One story, max 3 beats** — never cram 5–7 disconnected stats into a Short:
-     - **Beat 1 (0–8s) — Hook & Stake:** Concrete scene, hidden trigger, or real clash that earns instant curiosity.
-     - **Beat 2 (8–32s) — The Real WHY:** The actual strategic/human driver behind the move (zero obvious common-sense filler like *"China flies Chinese jets"*).
-     - **Beat 3 (32–55s) — Concrete Payoff Close:** Land the sharpest verified receipt or consequence (abrupt chilling close or circular replay loop — zero generic essay clichés).
+   - **One story, one domino chain, max 3 beats** — never switch trade/topic directions mid-Short or cram 5–7 disconnected stats:
+     - **Beat 1 (0–8s) — Consequence / Domino Hook:** Drop straight into the real-world shock (Style 5) or breathless domino setup (Style 1).
+     - **Beat 2 (8–32s) — The Real WHY:** The actual economic/strategic mechanism behind the move with one anchor stat given quick scale (zero obvious common-sense filler).
+     - **Beat 3 (32–55s) — Concrete Payoff Close:** Land the sharpest verified consequence (abrupt chilling close or circular replay loop — zero generic essay clichés).
 4. **Long-Form Documentary Retention (5–12 min):**
    - **In Medias Res Cold Open** (never chronological *"Kahani shuru hoti hai..."*).
    - **Layered Open Loops:** Open Loop 2 *before* closing Loop 1 every 45–60s; bookmark delayed questions with breadcrumbs so viewers never feel lost.
@@ -53,5 +50,10 @@ Facts are ingredients, **not** a story. A factually accurate script that reads l
 
 ---
 
-## 4. Hinglish Short Benchmark (`Finn`, `hi-IN`, ~96 words, ~48–53s @ 108–120 WPM)
-> *"Ek haath se IMF ke darwaze par 4.5 billion dollar ka emergency loan maangna… aur doosre haath se China se bees fighter jets ki deal sign kar aana. Sunne mein ajeeb lagta hai, par Bangladesh ne abhi bilkul yahi kiya hai. Unke purane F-7 jets retire ho rahe hain, isliye nayi sarkar ne das saal se atki air-force modernisation fast-track kar di — modern radar aur Beijing ki taraf seedha pivot. Fair enough. Lekin estimated 2.3 billion dollar ka yeh package agle das saal tak kishton mein chukana hai — woh bhi tab, jab unke apne power board par kareeb 440 billion taka ke unpaid bijli bills pade hain. Matlab ghar ki light ka bill baaki hai… aur runway par Chinese fighter jets book ho gaye."*
+## 4. Hinglish Short Benchmarks (`Finn`, `hi-IN`, ~100 words, ~50–56s @ 108–120 WPM)
+
+### Benchmark A — Style 1 (Breathless Domino Flow)
+> *"Turkey ki parliament mein Erdogan ke apne desh ke MPs unse bheekh maang rahe hain ki India se panga band karo, kyunki unhein pata chal chuka hai ki Pakistan ke chakkar mein Turkey apni sabse badi kamai gawa raha hai. Darasal Turkey ka 42 percent export sirf Europe jaata hai, jahan saalon se unka maal bina tax bikta tha jabki saste Indian products par Europe bhaari duty thok deta tha. Par India-EU trade deal ne woh duty khatam kar di, jiska matlab hai ab European buyers mehnga Turkish maal chhod kar seedha India aa rahe hain — aur Erdogan ki Pakistan politics unki apni factories band karwa rahi hai."*
+
+### Benchmark B — Style 5 (Crime-Scene Rewind — Consequence First)
+> *"European companies chupchaap apne buying offices Turkey se utha kar India shift kar rahi hain. Yeh koi random move nahi hai — yahi woh darr hai jisne Turkish parliament mein hungama macha diya. Wahan ke MPs Erdogan ko warn kar rahe hain ki Pakistan ke saath khade ho kar India se rishte mat bigado. Peeche ki wajah seedhi hai: Turkey ka 42 percent export Europe jaata hai. Ab tak Europe Indian goods par tariff laga kar Turkey ko bachata raha, par India-EU trade deal ne woh protection hata diya. Ab jab Indian factories bina duty Europe mein utri hain, toh Turkey ke paas mukable ka koi rasta nahi bacha."*
