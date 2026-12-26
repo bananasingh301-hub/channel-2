@@ -32,23 +32,33 @@ _MONTH_ABBR_DOT_RE = re.compile(
     re.IGNORECASE,
 )
 _FISCAL_YEAR_RE = re.compile(
-    r"\b(?:FY\s*)?((?:19|20)\d{2})\s*[–—-]\s*((?:19|20)\d{2}|\d{2})(?!\s*[–—-]\s*\d)\b",
+    r"\b(?:FY\s*)?((?:19|20)\d{2})\s*[–—-]\s*((?:19|20)\d{2}|\d{2})(?!\s*[–—-]\s*\d)\b"
+    r"|\bFY\s*(\d{2})\s*[–—-]\s*(\d{2})(?!\s*[–—-]\s*\d)\b",
     re.IGNORECASE,
 )
+_NON_WEAPON_PREFIXES = (
+    r"Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec"
+    r"|TOP|DAY|NO|ACT|PART|STEP|VOL|SEC|ITEM|RULE|PLAN|TEST|PAGE|LINE|WAR|RANK|TIER|FIG|END|NEW|OLD|MAX|MIN|AGE|NUM|WIN|HIT|LOW|HIGH|NEXT|LAST|MID|QTR"
+)
 _WEAPON_DESIGNATION_RE = re.compile(
-    r"\b(?!(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\b)"
-    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*\b"
+    rf"\b(?!(?:{_NON_WEAPON_PREFIXES})\b)"
+    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*"
+    r"(?:-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,3}[A-Za-z0-9]*)*\b"
 )
 
 
 def _strip_exempt_number_tokens(sent: str) -> str:
-    """Exempt weapon/platform designations (S-400, F-35, J-10CE) and consecutive fiscal years (2024-25)."""
+    """Exempt weapon/platform designations (S-400, F-35, J-10CE, C-130J-30) and consecutive fiscal years (2024-25, FY24-25)."""
     def _fiscal_repl(m: re.Match[str]) -> str:
-        y1 = int(m.group(1))
-        y2_s = m.group(2)
-        if len(y2_s) == 2:
-            return " " if int(y2_s) == (y1 + 1) % 100 else m.group(0)
-        return " " if int(y2_s) == y1 + 1 else m.group(0)
+        if m.group(1) is not None:
+            y1 = int(m.group(1))
+            y2_s = m.group(2)
+            if len(y2_s) == 2:
+                return " " if int(y2_s) == (y1 + 1) % 100 else m.group(0)
+            return " " if int(y2_s) == y1 + 1 else m.group(0)
+        y1 = int(m.group(3))
+        y2 = int(m.group(4))
+        return " " if y2 == (y1 + 1) % 100 else m.group(0)
 
     cleaned = _FISCAL_YEAR_RE.sub(_fiscal_repl, sent)
     cleaned = _WEAPON_DESIGNATION_RE.sub(" ", cleaned)

@@ -48,17 +48,18 @@ def is_magenta_background(roi_rgb: np.ndarray) -> bool:
     return float(np.median(score)) > 140.0
 
 
-def detect_watermark(
+def _detect_watermark_internal(
     roi_rgb: np.ndarray,
     radii: np.ndarray | None = None,
     prior_center: tuple[float, float] | None = None,
-) -> tuple[float, float, float, float]:
-    """Locate (cx, cy, radius, score) of the bright star in the bottom-right corner ROI."""
+    prior_sigma: float | None = None,
+) -> tuple[float, float, float, float, float]:
+    """Locate (cx, cy, radius, raw_score, ncc_score) of the bright star in the bottom-right corner ROI."""
     gray = roi_rgb.mean(axis=2).astype(np.float32)
     rh, rw = roi_rgb.shape[:2]
 
     # Local median background suppresses dark ink lines AND adapts to textured wood, cream paper, and dark washes
-    k_bg = min(65, max(15, (min(rh, rw) // 2) | 1))
+    k_bg = min(95, max(15, (min(rh, rw) // 2) | 1))
     pad = k_bg // 2
     g_u8 = np.clip(gray, 0, 255).astype(np.uint8)
     g_pad = cv2.copyMakeBorder(g_u8, pad, pad, pad, pad, cv2.BORDER_REPLICATE)
@@ -69,17 +70,17 @@ def detect_watermark(
     gy = cv2.Sobel(bright_hp, cv2.CV_32F, 0, 1, ksize=3)
 
     if radii is None:
-        max_r = min(56, int(min(rh, rw) * 0.28))
-        min_r = max(12, int(min(rh, rw) * 0.08))
+        max_r = min(84, int(min(rh, rw) * 0.28))
+        min_r = max(10, int(min(rh, rw) * 0.08))
         radii = np.linspace(min_r, max(min_r + 4, max_r), 16)
 
-    px0, py0 = prior_center if prior_center is not None else (rw * 0.74, rh * 0.68)
-    sigma = max(24.0, 0.28 * min(rh, rw))
+    px0, py0 = prior_center if prior_center is not None else (rw * 0.42, rh * 0.42)
+    sigma = float(prior_sigma) if prior_sigma is not None else max(32.0, 0.26 * min(rh, rw))
     bright_bg = float(np.median(gray)) >= 180.0
     raw_thresh = 6.5 if bright_bg else 14.0
-    ncc_thresh = 0.10 if bright_bg else 0.13
+    ncc_thresh = 0.16 if bright_bg else 0.18
 
-    best: tuple[float, float, float, float, float] | None = None
+    best: tuple[float, float, float, float, float, float] | None = None
     best_raw: tuple[float, float, float, float] | None = None
     for r in radii:
         tmpl_size = int(np.ceil(r * 2.5))
@@ -105,22 +106,32 @@ def detect_watermark(
         mh, mw = ncc_map.shape
         yy, xx = np.mgrid[0:mh, 0:mw]
         prior = np.exp(-(((xx + half - px0) ** 2 + (yy + half - py0) ** 2) / (2.0 * sigma * sigma))).astype(np.float32)
-        weighted_ncc = ncc_map * (0.25 + 0.75 * prior)
+        weighted_ncc = ncc_map * (0.20 + 0.80 * prior)
         _, max_wncc, _, ncc_loc = cv2.minMaxLoc(weighted_ncc)
         raw_at_ncc = float(raw_map[ncc_loc[1], ncc_loc[0]])
         ncc_at_loc = float(ncc_map[ncc_loc[1], ncc_loc[0]])
         if raw_at_ncc > raw_thresh and ncc_at_loc >= ncc_thresh:
             if best is None or max_wncc > best[0]:
-                best = (float(max_wncc), raw_at_ncc, ncc_loc[0] + half, ncc_loc[1] + half, float(r))
+                best = (float(max_wncc), raw_at_ncc, ncc_at_loc, ncc_loc[0] + half, ncc_loc[1] + half, float(r))
         _, max_raw, _, raw_loc = cv2.minMaxLoc(raw_map)
         if best_raw is None or max_raw > best_raw[0]:
             best_raw = (float(max_raw), raw_loc[0] + half, raw_loc[1] + half, float(r))
 
     if best is not None:
-        return best[2], best[3], best[4], best[1]
+        return best[3], best[4], best[5], best[1], best[2]
     if best_raw is not None:
-        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], raw_thresh)
-    return rw * 0.72, rh * 0.72, min(rh, rw) * 0.16, 0.0
+        return best_raw[1], best_raw[2], best_raw[3], min(best_raw[0], raw_thresh), 0.0
+    return rw * 0.42, rh * 0.42, min(rh, rw) * 0.16, 0.0, 0.0
+
+
+def detect_watermark(
+    roi_rgb: np.ndarray,
+    radii: np.ndarray | None = None,
+    prior_center: tuple[float, float] | None = None,
+) -> tuple[float, float, float, float]:
+    """Locate (cx, cy, radius, score) of the bright star in the bottom-right corner ROI."""
+    cx, cy, r, raw_score, _ = _detect_watermark_internal(roi_rgb, radii=radii, prior_center=prior_center)
+    return cx, cy, r, raw_score
 
 
 def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.ndarray, str]:
@@ -224,14 +235,15 @@ def clean_image(
     rgb = arr[:, :, :3].astype(np.float32)
     h, w, _ = rgb.shape
 
-    # Orientation-aware bottom-right corner ROI
+    # Unified Flow/Gemini bottom-right star geometry (verified on 1600x900, 1376x768, and 1530x2720)
     is_portrait = h > w
-    if is_portrait:
-        roi_w = min(max(160, int(w * 0.28)), 340, w)
-        roi_h = min(max(160, int(h * 0.18)), 340, h)
-    else:
-        roi_w = min(max(180, int(w * 0.20)), 360, w)
-        roi_h = min(max(180, int(h * 0.24)), 360, h)
+    min_dim = min(w, h)
+    exp_cx = w - 0.1675 * min_dim
+    exp_cy = h - 0.1675 * min_dim
+    exp_r = 0.038 * min_dim
+    roi_span = int(np.ceil(0.1675 * min_dim + exp_r * 3.0))
+    roi_w = min(w, max(200, roi_span))
+    roi_h = min(h, max(200, roi_span))
     x0, y0 = w - roi_w, h - roi_h
     roi = rgb[y0:h, x0:w]
 
@@ -250,38 +262,43 @@ def clean_image(
         out_arr[y0:h, x0:w, :3] = roi_clean
         cx, cy, radius = roi_w * 0.75, roi_h * 0.75, 24.0
     else:
-        min_dim = min(w, h)
         if radius_override is not None:
             radii = np.array([radius_override])
         else:
-            min_r = 12.0
+            min_r = max(10.0, 0.025 * min_dim)
             max_r = max(min_r + 8.0, 0.055 * min_dim)
             radii = np.linspace(min_r, max_r, 20)
-        prior_center = (0.76 * roi_w, 0.72 * roi_h) if is_portrait else (0.74 * roi_w, 0.68 * roi_h)
-        cx, cy, radius, score = detect_watermark(roi, radii=radii, prior_center=prior_center)
+        prior_center = (exp_cx - x0, exp_cy - y0)
+        prior_sigma = max(24.0, 0.065 * min_dim)
+        cx, cy, radius, score, ncc = _detect_watermark_internal(
+            roi, radii=radii, prior_center=prior_center, prior_sigma=prior_sigma
+        )
         roi_luma = float(np.median(roi.mean(axis=2)))
         score_thresh = 7.5 if roi_luma >= 180.0 else 16.0
         tags = []
         star_inpainted = False
-        if score > score_thresh or radius_override is not None:
-            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.45, ss=4)
+        if (score > score_thresh and ncc >= 0.16) or radius_override is not None:
+            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.18, ss=4)
             mask = (star_m > 0.05).astype(np.uint8) * 255
-            mask = cv2.dilate(mask, np.ones((9, 9), np.uint8), iterations=1)
+            mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
-            final_roi = cv2.inpaint(roi_u8, mask, 6, cv2.INPAINT_TELEA)
-            # Post-clean verification loop: if residual star still scores >= 15.0, run a 2nd aggressive Telea pass
-            cx2, cy2, r2, score2 = detect_watermark(final_roi.astype(np.float32), radii=radii, prior_center=prior_center)
-            if score2 >= 15.0:
-                star_m2 = make_superstar_mask((roi_h, roi_w), cx2, cy2, r2 * 1.55, ss=4)
-                mask2 = cv2.dilate((star_m2 > 0.04).astype(np.uint8) * 255, np.ones((11, 11), np.uint8), iterations=1)
-                final_roi = cv2.inpaint(final_roi, mask2, 7, cv2.INPAINT_TELEA)
-                tags.append(f"star inpaint 2-pass score={score:.1f}->{score2:.1f}")
+            final_roi = cv2.inpaint(roi_u8, mask, 5, cv2.INPAINT_TELEA)
+            # Post-clean verification checks NCC (star shape), NOT raw Sobel magnitude,
+            # so neighboring crisp edges (glasses, runway stripes) are never smudged.
+            cx2, cy2, r2, score2, ncc2 = _detect_watermark_internal(
+                final_roi.astype(np.float32), radii=radii, prior_center=prior_center, prior_sigma=prior_sigma
+            )
+            if score2 > score_thresh and ncc2 >= 0.25:
+                star_m2 = make_superstar_mask((roi_h, roi_w), cx2, cy2, r2 * 1.24, ss=4)
+                mask2 = cv2.dilate((star_m2 > 0.05).astype(np.uint8) * 255, np.ones((9, 9), np.uint8), iterations=1)
+                final_roi = cv2.inpaint(final_roi, mask2, 6, cv2.INPAINT_TELEA)
+                tags.append(f"star inpaint 2-pass ncc={ncc:.2f}->{ncc2:.2f}")
             else:
-                tags.append(f"star inpaint score={score:.1f}")
+                tags.append(f"star inpaint ncc={ncc:.2f} (score={score:.1f})")
             out_arr[y0:h, x0:w, :3] = final_roi
             star_inpainted = True
         else:
-            tags.append(f"no star (score={score:.1f})")
+            tags.append(f"no star (ncc={ncc:.2f}, score={score:.1f})")
 
         # Second pass: outermost bottom-right corner 'AI' badge detector
         bw_box = max(48, int(round(w * (0.16 if is_portrait else 0.12))))

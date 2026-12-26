@@ -1555,7 +1555,7 @@ def iter_subtitles(bp, wins=None):
 
 def derive_events(bp):
     fps = bp["meta"]["fps"]
-    sprites = bp["assets"]["sprites"]
+    sprites = (bp.get("assets") or {}).get("sprites") or {}
     W = scene_windows(bp)
     ev, formed = [], {}
 

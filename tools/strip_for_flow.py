@@ -11,7 +11,7 @@ and removes every spoken line covered by:
 
 Outputs:
   1. script_for_flow.txt       - Clean spoken lines ONLY for beats that need Google Flow visuals.
-  2. special_visuals_map.json  - Optional log of all removed map / hyperframe / article lines for Phase 2.
+  2. special_visuals_map.json  - Optional log of all removed map / hyperframe / article lines for local assembly / rendering.
 
 Usage:
   python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt
@@ -153,7 +153,7 @@ def main() -> int:
     ap.add_argument(
         "--manifest",
         default=None,
-        help="Optional JSON path to save stripped map/hyperframe/article line mapping for Phase 2",
+        help="Optional JSON path to save stripped map/hyperframe/article line mapping for local assembly / rendering",
     )
     args = ap.parse_args()
 

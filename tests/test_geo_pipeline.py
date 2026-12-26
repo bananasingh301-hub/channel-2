@@ -638,8 +638,7 @@ class TestChannel2Pipeline(unittest.TestCase):
         self.assertEqual(render_geo.animlib._clean_tok("फैसला।"), "फैसला")
         deva_sfx = render_geo.animlib.derive_events({
             "meta": {"size": [640, 360], "fps": 30, "runtime_s": 2.0},
-            "assets": {"sprites": {}},
-            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout"}],
+            "scenes": [{"id": "s0", "start": 0.0, "end": 2.0, "type": "image"}],
             "subtitles": [{
                 "start": 0.0, "end": 1.5, "text": "भारत ने बड़ा फैसला",
                 "accent_word": "फैसला",
@@ -684,6 +683,67 @@ class TestChannel2Pipeline(unittest.TestCase):
                     capture_output=True, text=True,
                 )
                 self.assertNotEqual(res_bad.returncode, 0, f"Expected failure for legacy style {legacy_st}")
+
+        # 17) render_geo rejects legacy split panel styles and unknown/removed fx kinds (not bypassing 2.0s hold)
+        bad_split_fx = {
+            "meta": {"size": [640, 360], "fps": 15, "runtime_s": 5.5},
+            "scenes": [
+                {"id": "sp", "start": 0.0, "end": 2.0, "type": "split", "left": {"style": "style1"}, "right": {"style": "dslr"}},
+                {"id": "fx", "start": 2.0, "end": 5.5, "type": "image", "plate": "x.png", "fx": [{"kind": "comic_fx"}]},
+            ],
+        }
+        s_errs = render_geo.validate_blueprint(bad_split_fx, check_files=False)
+        self.assertTrue(any("sp.left" in e and "style" in e.lower() for e in s_errs), s_errs)
+        self.assertTrue(any("sp.right" in e and "style" in e.lower() for e in s_errs), s_errs)
+        self.assertTrue(any("comic_fx" in e for e in s_errs), s_errs)
+        self.assertTrue(any("2.0s" in e for e in s_errs), s_errs)
+
+        # 18) lint_script FY24-25, C-130J-30 exemptions & non-weapon caps rejection
+        for ok_ex in (
+            "[HOST] Budget FY24-25 was Rs 5 lakh crore.\n",
+            "[HOST] India tested C-130J-30 and MiG-29K in 2025.\n",
+        ):
+            self.assertEqual(lint_script.lint_script_text(ok_ex, good_src), [], f"False positive: {ok_ex}")
+        for bad_ex in (
+            "[HOST] TOP-5 economies grew 4%.\n",
+            "[HOST] DAY-1 saw 300 protests.\n",
+            "[HOST] NO-1 priority is 5% growth.\n",
+            "[HOST] ACT-1 started in 2025.\n",
+            "[HOST] Voters aged 24-25 dropped 8%.\n",
+        ):
+            self.assertTrue(lint_script.lint_script_text(bad_ex, good_src), f"Should reject: {bad_ex}")
+
+        # 19) watermark_remover locates canonical Flow star (even with bright distractor) and spares clean plates
+        import importlib.util
+        import numpy as _np
+        wm_spec = importlib.util.spec_from_file_location("watermark_remover", ROOT / "tools" / "watermark_remover.py")
+        wm = importlib.util.module_from_spec(wm_spec)
+        wm_spec.loader.exec_module(wm)
+        with tempfile.TemporaryDirectory() as tmp:
+            rng = _np.random.default_rng(7)
+            base = _np.clip(80 + rng.normal(0, 6, (900, 1600, 3)), 0, 255).astype(_np.uint8)
+            star_img = base.astype(_np.float32)
+            # Distractor horizontal bright stripe near the old wrong prior
+            star_img[842:848, 1400:1580, :] = 220.0
+            # Real canonical 4-point Gemini star at (w-0.1675*min_dim, h-0.1675*min_dim), R=0.038*min_dim
+            sm = wm.make_superstar_mask((900, 1600), 1600 - 0.1675 * 900, 900 - 0.1675 * 900, 0.038 * 900, ss=2)
+            star_img = star_img * (1.0 - 0.40 * sm[..., None]) + 245.0 * (0.40 * sm[..., None])
+            dirty_p = Path(tmp) / "dirty.png"
+            clean_p = Path(tmp) / "clean.png"
+            clean_out = Path(tmp) / "clean_out.png"
+            dirty_out = Path(tmp) / "dirty_out.png"
+            Image.fromarray(_np.clip(star_img, 0, 255).astype(_np.uint8)).save(dirty_p)
+            Image.fromarray(base).save(clean_p)
+            wm.clean_image(dirty_p, dirty_out)
+            wm.clean_image(clean_p, clean_out)
+            d_arr = _np.array(Image.open(dirty_out).convert("RGB"), dtype=_np.float32)
+            c_arr = _np.array(Image.open(clean_out).convert("RGB"), dtype=_np.float32)
+            star_zone = (sm > 0.25)
+            orig_delta = float(abs(star_img[star_zone].mean() - base[star_zone].mean()))
+            new_delta = float(abs(d_arr[star_zone].mean() - base[star_zone].mean()))
+            self.assertLess(new_delta, orig_delta * 0.35, (orig_delta, new_delta))
+            self.assertGreater(float(d_arr[845, 1490].mean()), 190.0)
+            self.assertLess(float(_np.abs(c_arr - base.astype(_np.float32)).mean()), 0.5)
 
 
 if __name__ == "__main__":

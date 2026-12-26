@@ -61,6 +61,10 @@ VALID_TRANSITIONS = {
     "cut", "crossfade", "blur_cut", "whip_pan", "whip_blur",
     "zoom_in", "zoom_out", "flash_cut", "paper_rip", "smoke_wipe",
 }
+VALID_FX_KINDS = {
+    "pointer_label", "spinning_clock", "target_reticle",
+    "fire_aura", "smoke_plume", "recoil_blast",
+}
 MAX_TOTAL_ARTICLE_S = 20.0
 
 
@@ -218,6 +222,9 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         elif stype == "split":
             for side_k in ("left", "right"):
                 panel = s.get(side_k) or {}
+                p_style = panel.get("style", "default")
+                if p_style not in VALID_STYLES:
+                    errs.append(f"[{sid}.{side_k}] Invalid split panel style '{p_style}' (must be 'default' or 'ink'; legacy dslr/style1/style2/style3 are removed).")
                 p_ref = str(panel.get("plate") or "").strip()
                 if p_ref:
                     if check_files and not Path(p_ref).is_file():
@@ -230,8 +237,18 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         else:
             prev_plate_sig = None
 
+        valid_fx_count = 0
+        for fi, fx_item in enumerate(s.get("fx") or []):
+            if not isinstance(fx_item, dict):
+                continue
+            fkind = str(fx_item.get("kind") or "").strip().lower()
+            if fkind not in VALID_FX_KINDS:
+                errs.append(f"[{sid}] fx[{fi}] unknown or removed kind '{fkind}' (valid: {sorted(VALID_FX_KINDS)}).")
+            else:
+                valid_fx_count += 1
+
         has_cam = _has_camera_motion(s)
-        has_fx = bool(s.get("fx")) or bool(s.get("cards"))
+        has_fx = (valid_fx_count > 0) or bool(s.get("cards"))
 
         if stype == "cutout":
             errs.append(f"[{sid}] 'cutout' scene type is removed — use type='image' with downloaded Google Flow plates.")

@@ -178,8 +178,7 @@ def _run_audit() -> int:
             continue
         txt = f.read_text(encoding="utf-8", errors="ignore")
         for pat in FORBIDDEN_IN_CH2_DOCS:
-            flags = 0 if pat == r"(?<![A-Za-z])style[123]" else re.IGNORECASE
-            if re.search(pat, txt, flags):
+            if re.search(pat, txt, re.IGNORECASE):
                 FAILS.append(f"[DOC LEAK] {f.relative_to(ROOT)} matched '{pat}'")
 
     for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
