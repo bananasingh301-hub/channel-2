@@ -1,6 +1,6 @@
 ---
 name: geo-script-writer
-description: Writes deeply researched, multi-angle, zero-melodrama Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, 108-120 WPM; both Format A 45-58s Shorts and Format C 5-12 min Long-Form locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) rich in verified facts, plain USD scale conversions, explicit four-angle framing, historical backstories, opposing viewpoints, and concrete impacts, with runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues and stripped script_for_flow.txt.
+description: Writes deeply researched, multi-angle, zero-melodrama Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, 108-120 WPM; both Format A 45-58s Shorts and Format C 5-12 min Long-Form locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) rich in verified facts, plain USD scale conversions, 1-2 line common-man explanations for any hard term/rule/topic, explicit four-angle framing, historical backstories, opposing viewpoints, and concrete impacts, with runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues and stripped script_for_flow.txt.
 ---
 # Geo Script Writer (Channel 2)
 
@@ -8,7 +8,7 @@ description: Writes deeply researched, multi-angle, zero-melodrama Indian Hingli
 
 ## Locked Narrative & Substance Rules (Format A Shorts AND Format C Long-Form)
 - **Zero Cheap TV-News Melodrama (HARD BAN):** Never write sensational filler like *"aisa faisla liya jisne Beijing se lekar Washington tak halchal macha di"*, *"duniya hil gayi"*, or *"sabke hosh ud gaye"*.
-- **Plain USD Equivalent Line:** Whenever a foreign currency figure (like `yen` or `trillion yen`) is introduced, add a simple, non-dramatic USD equivalent/scale sentence so viewers understand the size immediately.
+- **Universal 1–2 Line Unpack Rule (ALWAYS ON):** Whenever ANY topic, rule, treaty, military term, geographic shift, or foreign currency figure (like `yen`, `trillion yen`, or `euro`) is hard to understand, **immediately add 1 to 2 short spoken sentences** explaining what it means in plain everyday Hinglish (including a `$` equivalent/scale for foreign currencies).
 - **Four-Angle Framing:** Before breaking down the angles, explicitly state that there are **four angles** to the story, then introduce each one clearly (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) while keeping facts, backstories, and impacts intact.
 - **Facts + Backstories + Multiple POVs + Concrete Impacts:** Every paragraph must earn its runtime with verified numbers, plain explanations of technical terms, historical backstory, competing points of view (domestic/taxpayer/fiscal, security, adversary, US/ally, and India), and tangible impacts.
 - **Locked Styles:** Use **Style 5 (Crime-Scene Rewind)** + **Style 1 (Breathless Domino Flow)** with a **Plant & Payoff** close on both Shorts and Long-Form.
@@ -26,7 +26,7 @@ Keep **~85–90%+** of spoken words for Google Flow visuals. Scale `[HYPERFRAME:
      - **Multiple competing POVs** (domestic/fiscal/taxpayer pushback, security rationale, adversary official response, US/ally pressure, India impact).
      - **At least 1 hidden structural mechanism or constraint** (debt/fiscal trap, treaty loophole, demographic math, supply-chain choke).
 2. **Pass 1 — Write Pure Story First (ZERO Visual Tags, ZERO Melodrama):**
-   - Draft the complete spoken Hinglish script with zero visual tags so the Style 5 + Style 1 domino flow stays unbroken, currency figures have plain `$` conversions, and the four angles are explicitly introduced.
+   - Draft the complete spoken Hinglish script with zero visual tags so the Style 5 + Style 1 domino flow stays unbroken, every hard term/rule/currency gets a 1–2 line plain-language explanation (with `$` equivalents), and the four angles are explicitly introduced.
    - Enforce max 1 number/date per spoken sentence (`tools/lint_script.py`).
 3. **Pass 2 — Insert Runtime-Scaled Tags, Lint & Strip for Flow:**
    - Place `[MAP: ...]`, `[HYPERFRAME: ...]`, or `[ARTICLE: ...]` on its own line immediately above the exact short spoken lines they cover, strictly inside the runtime-scaled caps above.
