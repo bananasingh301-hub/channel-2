@@ -393,11 +393,31 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertEqual(preset_dirs, ["themes"])
             self.assertEqual(len(list((ROOT / "motion_design" / "presets" / "themes").iterdir())), 4)
 
-            # 8) audio_library/manifest.json fixed cartoon_wink_magic_sparkle path
+            # 8) audio_library/manifest.json cleaned (88 kebab-case entries, zero vocals/memes/duplicates, heartbeats in foley/)
+            import re as _re
             man = json.loads((ROOT / "audio_library" / "manifest.json").read_text(encoding="utf-8-sig"))
-            self.assertEqual(len(man), 118)
-            wink = next(e for e in man if e["id"] == "cartoon_wink_magic_sparkle")
-            self.assertEqual(wink["path"], "audio_library/ui/cartoon_wink_magic_sparkle.mp3")
+            self.assertEqual(len(man), 88)
+            ids = {e["id"] for e in man}
+            self.assertNotIn("fast_swoosh2", ids)
+            self.assertNotIn("failhorn", ids)
+            self.assertNotIn("cartoon_wink_magic_sparkle", ids)
+            self.assertNotIn("metal_clang_meme", ids)
+            self.assertNotIn("meme_thud_sound", ids)
+            self.assertNotIn("comedy_light_mood", ids)
+            self.assertIn("success_music", ids)
+            self.assertIn("success_no_sleep_hiphop", ids)
+            self.assertFalse(any(e.get("has_vocals") for e in man))
+            for e in man:
+                p_rel = e["path"]
+                self.assertFalse(p_rel.startswith("audio_library/vocals/"), p_rel)
+                stem = Path(p_rel).stem
+                self.assertRegex(stem, _re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$"), p_rel)
+            hb = next(e for e in man if e["id"] == "heart_beat")
+            hbf = next(e for e in man if e["id"] == "heartbeat_with_flatline")
+            self.assertEqual(hb["path"], "audio_library/foley/heart-beat.mp3")
+            self.assertEqual(hbf["path"], "audio_library/foley/heartbeat-with-flatline.mp3")
+            self.assertNotIn("music", hb["tags"])
+            self.assertNotIn("music", hbf["tags"])
 
     def test_strip_for_flow_removes_map_hyperframe_article_lines(self):
         import json
