@@ -48,9 +48,10 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 ## 4. Phase 1 Workflow (Topic Radar → Deep Research → Dual Script — Stops Strictly at `SCRIPT_GATE`)
 
-1. **Topic Discovery & `TOPIC_GATE` (HARD STOP):**
+1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — STRICT TODAY/YESTERDAY FRESHNESS RULE):**
+   * **HARD FRESHNESS RULE (Today or Yesterday ONLY):** Every pitched topic MUST be breaking **today** or **at most yesterday** (strictly `<= 1 day old` / within the last 24–36 hours). **HARD REJECT** any topic from 2+ days ago unless the user explicitly asks for an older story.
    * Skip duplicates in `covered_topics.md`.
-   * Run 70/30 hybrid radar (`channels_radar.json` + `competitor_radar.py` `>= 1.6x` outliers + `tools/news_radar.py`). Never fall back to evergreen memory topics.
+   * Run 70/30 hybrid radar (`channels_radar.json` + `competitor_radar.py --max-age-h 36` `>= 1.6x` outliers + `tools/news_radar.py` filtered strictly to today/yesterday). Never fall back to evergreen memory topics.
    * Apply 5-Lens Angle Collision across 3–5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Mandatory Deep Web Research Pass (BEFORE Writing):**
@@ -84,6 +85,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 * Separate Drive workspace (`Channel2_Pipeline/` only; never `Video_Pipeline/`).
 * India Map Sovereignty (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside `IND`).
+* **Strict Topic Freshness:** Zero topics older than yesterday (`> 1 day old` / `> 36h`) unless explicitly requested.
 * Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
 * **Zero on-screen narrator cutouts** (`0` narrator scenes).
 * **Zero 3-second `ai_loop` videos** anywhere in the pipeline.

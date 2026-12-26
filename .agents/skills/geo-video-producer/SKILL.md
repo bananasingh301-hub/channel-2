@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts, both locked to deep-research Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (outputs full script + stripped script_for_flow.txt with runtime-scaled MAP, HYPERFRAME, and ARTICLE lines removed; no image prompt generation, no scene designer, no on-screen narrator cutouts, and no 3-second ai_loop videos).
+description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts, both locked to deep-research Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (never 2+ days old), stops strictly after script approval, and outputs both the full script and stripped script_for_flow.txt with runtime-scaled MAP, HYPERFRAME, and ARTICLE lines removed. No image prompt generation, no scene designer, no on-screen narrator cutouts, and no 3-second ai_loop videos.
 ---
 # Geo Video Producer
 
@@ -12,6 +12,7 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 
 - **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108-120 WPM`: `~90-110` words = `45-58s` Short; `~500-600` words = 5 min; `~1,080-1,200` words = 10 min). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Zero On-Screen Narrator Cutouts:** The narrator does **not** appear in any scene (`0` narrator scenes).
+- **Strict Topic Freshness Rule (HARD BLOCKER):** Every topic pitched at `TOPIC_GATE` MUST be from **today or at most yesterday** (strictly `<= 1 day old` / within 24–36 hours). **NEVER** pitch stories from 2+ days ago unless explicitly requested by the user.
 - **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
 - **Locked Narrative Styles (`voice_style.md` Section 2 & 4 — BOTH Shorts AND Long-Form):** Write strictly in **Style 1 (Breathless Domino Flow — Curious Motion style, clause-welded with zero exit points)** and **Style 5 (Crime-Scene Rewind — open on a concrete named real-world casualty/consequence first, then rewind to the geopolitical cause)**, closing with a **Plant & Payoff** callback. Never write flat news summaries, bio clutter, greetings, `"Imagine..."`, or meta-signposting (*"asli twist yeh hai"*).
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
@@ -28,9 +29,10 @@ Shallow-clone or fetch `main` of `bananasingh301-hub/channel-2` first and read `
 
 Phase 1 produces **only the script package** and stops immediately after `SCRIPT_GATE`. Do **NOT** generate image prompts (`prompts.json`), run a scene designer, run a shot-list gatekeeper, or plan 3-second `ai_loop` videos.
 
-1. **Topic Discovery & `TOPIC_GATE` (HARD STOP):**
+1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — TODAY OR YESTERDAY ONLY):**
+   - **Strict Freshness Gate:** Filter all radar candidates strictly to **today or yesterday** (`<= 1 day old` / `--max-age-h 36`). Reject anything 2+ days old.
    - Skip duplicates in `covered_topics.md`.
-   - Run 70/30 hybrid radar: poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`), score with `competitor_radar.py --input <out_dir>/yt_raw.json --out <out_dir>/radar_today.json` (`>= 1.6x` outliers), and run `tools/news_radar.py`. Never fall back to evergreen memory topics.
+   - Run 70/30 hybrid radar: poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`), score with `competitor_radar.py --input <out_dir>/yt_raw.json --max-age-h 36 --out <out_dir>/radar_today.json` (`>= 1.6x` outliers), and run `tools/news_radar.py`. Never fall back to evergreen memory topics.
    - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Mandatory Deep Web Research Pass (BEFORE Writing):**
@@ -60,6 +62,7 @@ Phase 1 produces **only the script package** and stops immediately after `SCRIPT
 
 - Separate Drive workspace (`Channel2_Pipeline/` only; never `Video_Pipeline/`).
 - India Map Sovereignty (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside `IND`).
+- **Strict Topic Freshness:** Zero topics older than yesterday (`> 1 day old` / `> 36h`) unless explicitly requested.
 - Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
 - **Zero on-screen narrator cutouts** (`0` narrator scenes).
 - **Zero 3-second `ai_loop` videos** anywhere in Phase 1 or Phase 2.
