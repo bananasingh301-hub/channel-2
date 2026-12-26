@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (no image prompt generation, no scene designer, and no 3-second ai_loop videos).
+description: Script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 stops strictly after script approval (outputs full script + stripped script_for_flow.txt with map/hyperframe/article lines removed; no image prompt generation, no scene designer, and no 3-second ai_loop videos).
 ---
 # Geo Video Producer
 
@@ -14,6 +14,7 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 - **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
 - **Story-First / Anti-News-Bulletin Lock (`voice_style.md` Section 2):** Write backwards from the payoff; **never invent a fake contradiction**. For Format A Shorts, pick **ONE** framing lens only per video (**Causal Domino Chain** OR **Visual-Anchor Hook** - never stack both) and give key numbers quick context/scale (no naked numbers). Keep Format C Long-Form untouched. Hard-ban greetings, `"Imagine..."`, meta-signposting (*"asli twist yeh hai"*), and obvious filler.
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
+- **Preserved Visual Systems:** Animated India-sovereign maps (`india_map.py` / `map_engine.py`), HyperFrames motion graphics (`motion_design/` / `render_continuous.py` / `motion_cards.py`), and Playwright article screenshots (`article_clip.py`) are **mandatory and kept intact** in Phase 2.
 
 ## Phase 0: Load Live Repo (`bananasingh301-hub/channel-2` - Always First)
 
@@ -28,17 +29,18 @@ Phase 1 produces **only the script package** and stops immediately after `SCRIPT
    - Run 70/30 hybrid radar: poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`), score with `competitor_radar.py --input <out_dir>/yt_raw.json --out <out_dir>/radar_today.json` (`>= 1.6x` outliers), and run `tools/news_radar.py`. Never fall back to evergreen memory topics.
    - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
-2. **Story-First Script, Lint & `SCRIPT_GATE` (HARD STOP - END OF PHASE 1):**
-   - Follow `voice_style.md` + `.agents/skills/geo-script-writer/SKILL.md` to draft `script.txt`, `sources.md`, and `pinned_comment.txt`.
-   - Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required; reports `108-120 WPM` runtime range) + `tools/tts_scrub.py`.
+2. **Story-First Script, Flow-Strip & `SCRIPT_GATE` (HARD STOP - END OF PHASE 1):**
+   - Follow `voice_style.md` + `.agents/skills/geo-script-writer/SKILL.md` to draft `script.txt` (tagging every map, HyperFrames motion graphic, and article line with `[MAP:]`, `[HYPERFRAME:]`, or `[ARTICLE:]`), `sources.md`, and `pinned_comment.txt`.
+   - Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required) + `tools/tts_scrub.py`.
+   - Run `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json` to strip out all `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` lines, leaving **only the lines that need Google Flow visuals**.
    - Pass `fact-script-director.md` (**including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN`** -> `VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE` - END OF PHASE 1):** Present the clean spoken-only script (or audio), word count, `108-120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**. Visuals are generated externally by the user's Google Flow script-to-visuals tool.
+   - **HARD STOP (`SCRIPT_GATE` - END OF PHASE 1):** Present the full spoken script (for `Finn`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article line list, word count, `108-120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
 
-## Phase 2: Pull from Drive, Asset QC, Render, Master & Deliver
+## Phase 2: Pull from Drive, Maps/HyperFrames/Articles, Asset QC, Render, Master & Deliver
 
 1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from external Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
-2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` -> `words.json`, and snap visual beats to real spoken timestamps via `tools/anchor_words.py --strict`.
-3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), verify India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
+2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` -> `words.json`, and snap all visual beats (Flow images + animated maps + HyperFrames + articles) to real spoken timestamps via `tools/anchor_words.py --strict`.
+3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), render HyperFrames motion graphics (`motion_design/`, `render_continuous.py`, `motion_cards.py`), verify animated India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md` (`ASSET_QC_VERDICT: APPROVED`).
 4. Run `engine/build_subtitles.py`, `engine/render_geo.py --validate-only` (`0 error(s)`), render `silent.mp4`, and master via `mix_audio.py` (`-14.0 +/- 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1-2 hard `silence_drops`).
 5. Pass full-video `visual-qa-director.md` (`VERDICT: APPROVED`), upload `final_<slug>.mp4` + `thumbnail_<slug>.png` to `Channel2_Pipeline/outbox/`, update `covered_topics.md`, and share Drive links + `pinned_comment.txt` + Unlisted Copyright Check reminder.
 

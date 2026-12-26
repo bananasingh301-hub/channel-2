@@ -2,13 +2,19 @@
 
 > **Backup Notice:** The previous v1 pipeline (with 3-second `ai_loop` clips, `geo-designer`, `geo-shot-list-gatekeeper`, and Google Flow `prompts.json` generation) is preserved untouched on branch `v1-previous-version`.
 
-## 1. Core Pipeline Architecture (v2 — Script-First)
+## 1. Core Pipeline Architecture (v2 — Script-First, Zero `ai_loop`)
 
 Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45–58s) geopolitics explainers in urban Indian **Hinglish** (`hi-IN`) using Google Drive workspace `Channel2_Pipeline/`.
 
 * **Phase 1 stops strictly after `SCRIPT_GATE`.** Do **NOT** generate `prompts.json`, run scene staging, call `geo-designer`, call `geo-shot-list-gatekeeper`, or plan 3-second `ai_loop` videos.
-* Visuals are generated externally by pasting the approved Phase 1 script into the user's Google Flow script-to-visuals tool.
-* **No 3-second `ai_loop` videos** anywhere in Phase 1 or Phase 2.
+* **Preserved Core Visual Systems (NEVER Removed):**
+  * **Animated India-Sovereign Maps** (`engine/india_map.py`, `engine/map_engine.py`, `data/world_countries_ind_10m.geojson`) — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`.
+  * **HyperFrames & Motion Graphics** (`motion_design/`, `engine/render_continuous.py`, `engine/motion_cards.py`, `engine/card_3d.py`, `engine/cinematic_fx.py`, `engine/procedural_fx.py`).
+  * **Real Playwright Article Screenshots** (`engine/article_clip.py`, `<= 20.0s` total combined screen time).
+* **Dual Script Output for Google Flow (`tools/strip_for_flow.py`):**
+  * `script.txt` / `script_tts.txt` keeps **100% of spoken lines** for `Finn` TTS narration, with `[MAP: ...]`, `[HYPERFRAME: ...]`, and `[ARTICLE: ...]` tags marking the exact lines covered by maps, motion graphics, and articles.
+  * **`script_for_flow.txt`** removes those `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` lines so the user can paste **only the lines that need Google Flow still visuals** directly into their Google Flow tool.
+* **Zero 3-second `ai_loop` videos** anywhere in Phase 1 or Phase 2.
 
 ---
 
@@ -25,12 +31,12 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
 
 * `.agents/skills/geo-video-producer/SKILL.md` — End-to-end orchestrator (Phase 1 script-only + Phase 2 Drive render/master).
 * `.agents/skills/geo-topic-radar/SKILL.md` — 70/30 hybrid competitor + news radar (`channels_radar.json`, `competitor_radar.py`, `tools/news_radar.py`).
-* `.agents/skills/geo-script-writer/SKILL.md` — Hinglish story-first scripting (`voice_style.md`).
-* `.agents/skills/geo-animator/SKILL.md` — Phase 2 timeline, map, Playwright article, and render rules.
+* `.agents/skills/geo-script-writer/SKILL.md` — Hinglish story-first scripting (`voice_style.md`) + `tools/strip_for_flow.py`.
+* `.agents/skills/geo-animator/SKILL.md` — Phase 2 timeline, animated maps, HyperFrames motion graphics, Playwright articles, and render rules.
 * `.agents/skills/geo-audio-designer/SKILL.md` — Phase 2 mastering (`mix_audio.py`: `-14.0 ± 0.5 LUFS`, `<= -1.0 dBTP`, `-20 dB` BGM bed, 1–2 hard `silence_drops`).
 * `.agents/plugins/geo-qa/agents/` — `fact-script-director.md`, `asset-qc-director.md`, `visual-qa-director.md`.
 
-*(Removed in v2: `geo-designer`, `geo-shot-list-gatekeeper`, and `tools/flow_scraper.py`.)*
+*(Removed in v2: `geo-designer`, `geo-shot-list-gatekeeper`, `tools/flow_scraper.py`, and all 3-second `ai_loop` video rules.)*
 
 ---
 
@@ -41,19 +47,20 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (45�
    * Run 70/30 hybrid radar (`channels_radar.json` + `competitor_radar.py` `>= 1.6x` outliers + `tools/news_radar.py`). Never fall back to evergreen memory topics.
    * Apply 5-Lens Angle Collision across 3–5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
-2. **Story-First Script, Lint & `SCRIPT_GATE` (HARD STOP — END OF PHASE 1):**
-   * Draft `script.txt`, `sources.md`, and `pinned_comment.txt` per `voice_style.md` and `geo-script-writer`.
+2. **Story-First Script, Lint, Flow-Strip & `SCRIPT_GATE` (HARD STOP — END OF PHASE 1):**
+   * Draft `script.txt` (with `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags above the exact lines they cover), `sources.md`, and `pinned_comment.txt` per `voice_style.md` and `geo-script-writer`.
    * Run `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required) + `tools/tts_scrub.py`.
+   * Run `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json` to remove map/hyperframe/article lines for Google Flow.
    * Pass `fact-script-director.md` (including Gate 6 `STORY_CRAFT_AND_ANTI_NEWS_BULLETIN` → `VERDICT: APPROVED`).
-   * **HARD STOP (`SCRIPT_GATE`):** Present the clean spoken-only script (or audio), word count, `108–120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
+   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (for `Finn`), the stripped `script_for_flow.txt` (for Google Flow), the reserved `[MAP:]` / `[HYPERFRAME:]` / `[ARTICLE:]` line list, word count, `108–120 WPM` runtime range, and `pinned_comment.txt`, then **STOP**.
 
 ---
 
-## 5. Phase 2 Workflow (Drive Assets → Render → Master → Deliver)
+## 5. Phase 2 Workflow (Drive Assets + Maps + HyperFrames + Articles → Render → Master → Deliver)
 
-1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from external Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
-2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` → `words.json`, and anchor visual beats to real spoken timestamps with `tools/anchor_words.py --strict`.
-3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), verify India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md` (with `ai_loop` clip checks disabled/not applicable).
+1. Pull `Channel2_Pipeline/projects/<slug>/raw_assets/` (images from the user's Google Flow tool + Drive narrator assets; **no 3-second `ai_loop` videos**) and `Channel2_Pipeline/audio_library/` from Drive.
+2. Synthesize clean single-pass `Finn` (`hi-IN`) `voiceover.wav` if not already present, align via `tools/run_whisper.py` + `engine/animlib.py align-words` → `words.json`, and snap all visual beats (Flow images + maps + HyperFrames + articles) to real spoken timestamps with `tools/anchor_words.py --strict`.
+3. Clean watermarks, capture real Playwright articles (`--portrait` on 9:16, `<= 20.0s` total), render HyperFrames motion graphics/connectors (`motion_design/`, `render_continuous.py`, `motion_cards.py`), verify animated India map sovereignty (`engine/india_map.py verify`), and pass Stage 4.5 `asset-qc-director.md`.
 4. Run `engine/build_subtitles.py`, `engine/render_geo.py --validate-only`, render `silent.mp4`, and master via `mix_audio.py`.
 5. Pass `visual-qa-director.md`, upload `final_<slug>.mp4` + `thumbnail_<slug>.png` to `Channel2_Pipeline/outbox/`, update `covered_topics.md`, and share Drive links + `pinned_comment.txt` + Unlisted Copyright Check reminder.
 
