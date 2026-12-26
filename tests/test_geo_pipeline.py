@@ -745,6 +745,57 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertGreater(float(d_arr[845, 1490].mean()), 190.0)
             self.assertLess(float(_np.abs(c_arr - base.astype(_np.float32)).mean()), 0.5)
 
+        # 20) render_geo rejects leading & inter-scene timeline gaps (> 0.05s) while tolerating tiny rounding gaps
+        lead_gap_bp = {
+            "meta": {"size": [640, 360], "fps": 15, "runtime_s": 2.0},
+            "scenes": [{"id": "s1", "start": 0.4, "end": 2.0, "type": "map"}],
+        }
+        self.assertTrue(any("timeline gap before first scene" in e.lower() for e in render_geo.validate_blueprint(lead_gap_bp)))
+        mid_gap_bp = {
+            "meta": {"size": [640, 360], "fps": 15, "runtime_s": 4.0},
+            "scenes": [
+                {"id": "s1", "start": 0.0, "end": 1.5, "type": "map"},
+                {"id": "s2", "start": 2.1, "end": 4.0, "type": "map"},
+            ],
+        }
+        self.assertTrue(any("timeline gap between 's1'" in e.lower() for e in render_geo.validate_blueprint(mid_gap_bp)))
+        tiny_gap_bp = {
+            "meta": {"size": [640, 360], "fps": 15, "runtime_s": 3.0},
+            "scenes": [
+                {"id": "s1", "start": 0.0, "end": 1.50, "type": "map"},
+                {"id": "s2", "start": 1.53, "end": 3.0, "type": "map"},
+            ],
+        }
+        self.assertEqual(render_geo.validate_blueprint(tiny_gap_bp), [])
+
+        # 21) Pruned dead sprite/actor/cameo helpers stay removed & reverse-alpha preserves sharp lines under star
+        for mod, gone in (
+            (animlib, ("EXPRESSION_SUFFIXES_16", "extract_char_prefix", "discover_head_siblings", "eval_actor", "resolve_camera_keys", "draw_trail")),
+            (render_geo.motion_cards, ("draw_comic_fx", "draw_particle_rain", "draw_stack_pile", "draw_grid_multiply", "draw_shelf_deplete", "draw_map_route", "draw_red_string")),
+            (procedural_fx, ("eval_grounded_breathing", "composite_directional_shadow", "draw_compact_sweat_drops", "draw_split_fracture")),
+        ):
+            for sym in gone:
+                self.assertFalse(hasattr(mod, sym), f"Dead helper {mod.__name__}.{sym} should be removed")
+        self.assertFalse((ROOT / "engine" / "cinematic_fx.py").read_text(encoding="utf-8").count("eval_actor"))
+        qa_src = (ROOT / "engine" / "qa_sheets.py").read_text(encoding="utf-8")
+        self.assertNotIn('get("actors")', qa_src)
+        self.assertNotIn("ONION_CLASSES", qa_src)
+        self.assertNotIn('or "cameo"', (ROOT / "engine" / "animlib.py").read_text(encoding="utf-8"))
+        # Verify sharp horizontal stripe crossing star center stays crisp after reverse-alpha unblending
+        with tempfile.TemporaryDirectory() as tmp:
+            base2 = _np.full((900, 1600, 3), 65, dtype=_np.uint8)
+            base2[747:752, 1400:1500, :] = 225  # crisp 5px horizontal line through star center
+            sm2 = wm.make_superstar_mask((900, 1600), 1600 - 0.1675 * 900, 900 - 0.1675 * 900, 0.0375 * 900, p=0.64, ss=4)
+            blended2 = _np.clip(base2.astype(_np.float32) * (1.0 - 0.30 * sm2[..., None]) + 255.0 * (0.30 * sm2[..., None]), 0, 255).astype(_np.uint8)
+            in_p, out_p = Path(tmp) / "line_star.png", Path(tmp) / "line_clean.png"
+            Image.fromarray(blended2).save(in_p)
+            wm.clean_image(in_p, out_p)
+            cleaned2 = _np.array(Image.open(out_p).convert("RGB"), dtype=_np.float32)
+            # Inside star, stripe (y=749, x=1449) must stay bright (>200) and adjacent background (y=740, x=1449) dark (<90)
+            self.assertGreater(float(cleaned2[749, 1449].mean()), 200.0)
+            self.assertLess(float(cleaned2[740, 1449].mean()), 90.0)
+            self.assertLess(float(abs(cleaned2[735, 1449].mean() - 65.0)), 18.0)
+
 
 if __name__ == "__main__":
     unittest.main()

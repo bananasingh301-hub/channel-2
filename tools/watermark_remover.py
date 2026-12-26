@@ -5,8 +5,10 @@ watermark_remover.py - Remove Gemini star watermarks and Flow 'AI' corner badges
 Fixes:
   - Restricts detection to the bottom-right corner zone and adapts to medium-tone textured
     backgrounds (wood grain, colored pencil washes) so faint 4-pointed stars are reliably caught.
-  - Uses clean dilated star-mask Telea inpainting on plates (eliminates reverse-alpha ghosting
-    on bright warm-paper/colored-pencil plates).
+  - Uses calibrated reverse-alpha unblending (sub-pixel center/shape refinement + per-image alpha
+    estimation + 1px AA rim-only heal) so sharp lines underneath the Gemini star stay crisp
+    without a soft diamond blur, with automatic Telea inpainting fallback if residual star NCC
+    remains high.
   - Orientation-aware bottom-right 'AI' badge detector (merges 'A'+'I' glyphs via morphological close
     and scales size bounds to image resolution so grey/white corner badges are reliably inpainted).
   - Reliably overwrites corner watermarks on #FF00FF sprites with solid flat (255, 0, 255)
@@ -183,6 +185,102 @@ def clean_magenta_corner(roi_rgb: np.ndarray, force: bool = False) -> tuple[np.n
     return roi_u8, "chroma-magenta already clean"
 
 
+def _estimate_star_alpha(crop_f: np.ndarray, sm: np.ndarray) -> tuple[float | None, float]:
+    """Estimate white-overlay blend alpha from inside-vs-outside star boundary pairs.
+
+    Returns (alpha_or_None, median_white_headroom).
+    """
+    inner = cv2.erode((sm > 0.99).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    edge_in = (sm > 0.92) & (~inner)
+    dil1 = cv2.dilate((sm > 0.05).astype(np.uint8), np.ones((5, 5), np.uint8)) > 0
+    dil2 = cv2.dilate((sm > 0.05).astype(np.uint8), np.ones((11, 11), np.uint8)) > 0
+    edge_out = dil2 & (~dil1)
+    out_f = edge_out.astype(np.float32)
+    out_sum = cv2.boxFilter(crop_f * out_f[..., None], -1, (15, 15), normalize=False)
+    out_cnt = cv2.boxFilter(out_f, -1, (15, 15), normalize=False)
+    valid = edge_in & (out_cnt > 2.0)
+    if int(valid.sum()) < 15:
+        return None, 0.0
+    bg_est = out_sum[valid] / out_cnt[valid, None]
+    fg = crop_f[valid]
+    headroom = float(np.median(255.0 - bg_est))
+    if headroom < 12.0:
+        return None, headroom
+    a_est = (fg - bg_est) / np.maximum(255.0 - bg_est, 15.0)
+    med_a = float(np.median(a_est))
+    if not np.isfinite(med_a):
+        return None, headroom
+    return float(np.clip(med_a, 0.12, 0.65)), headroom
+
+
+def _reverse_alpha_unblend_star(
+    roi_rgb: np.ndarray,
+    cx: float,
+    cy: float,
+    r_init: float,
+    r_locked: bool = False,
+) -> tuple[np.ndarray, str, bool]:
+    """Invert white semi-transparent Gemini star blend while preserving underlying crisp detail.
+
+    Returns (cleaned_roi_u8, info_tag, applied_unblend).
+    """
+    rh, rw = roi_rgb.shape[:2]
+    roi_f = roi_rgb.astype(np.float32)
+    span = int(np.ceil(r_init * 2.1))
+    x0, y0 = max(0, int(round(cx)) - span), max(0, int(round(cy)) - span)
+    x1, y1 = min(rw, int(round(cx)) + span), min(rh, int(round(cy)) + span)
+    crop = roi_f[y0:y1, x0:x1]
+    ch, cw = crop.shape[:2]
+    lcx, lcy = cx - x0, cy - y0
+
+    sm0 = make_superstar_mask((ch, cw), lcx, lcy, r_init, p=SUPERELLIPSE_P, ss=4)
+    alpha0, headroom = _estimate_star_alpha(crop, sm0)
+    if alpha0 is None:
+        return roi_rgb.astype(np.uint8).copy(), f"unblend skipped (headroom={headroom:.1f})", False
+
+    # Refine sub-pixel center, radius, and superellipse exponent by minimizing rim Laplacian spike
+    r_cands = (r_init,) if r_locked else tuple(r_init * m for m in (0.94, 0.97, 1.00, 1.03))
+    p_cands = (SUPERELLIPSE_P, 0.64, 0.66)
+    d_cands = (-0.5, 0.0, 0.5, 1.0)
+    best: tuple[float, float, float, float, float] | None = None
+    for p_exp in p_cands:
+        for r_val in r_cands:
+            for dx in d_cands:
+                for dy in d_cands:
+                    sm_t = make_superstar_mask((ch, cw), lcx + dx, lcy + dy, r_val, p=p_exp, ss=4)
+                    am_t = np.clip(alpha0 * sm_t[..., None], 0.0, 0.85)
+                    rec_g = np.clip((crop - 255.0 * am_t) / (1.0 - am_t), 0.0, 255.0).mean(axis=2)
+                    lap = np.abs(cv2.Laplacian(rec_g, cv2.CV_32F, ksize=3))
+                    band = cv2.dilate(((sm_t > 0.01) & (sm_t < 0.99)).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0
+                    if int(band.sum()) < 10:
+                        continue
+                    spike = float(lap[band].mean())
+                    if best is None or spike < best[0]:
+                        best = (spike, dx, dy, r_val, p_exp)
+
+    if best is not None:
+        _, dx_opt, dy_opt, r_opt, p_opt = best
+    else:
+        dx_opt, dy_opt, r_opt, p_opt = 0.0, 0.0, r_init, SUPERELLIPSE_P
+
+    # Re-build supersampled mask with slight AA softness and re-estimate final alpha
+    sm_hi = make_superstar_mask((ch, cw), lcx + dx_opt, lcy + dy_opt, r_opt, p=p_opt, ss=8)
+    sm_hi = cv2.GaussianBlur(sm_hi, (0, 0), sigmaX=0.55)
+    alpha_final, _ = _estimate_star_alpha(crop, sm_hi)
+    alpha_use = alpha_final if alpha_final is not None else alpha0
+
+    am = np.clip(alpha_use * sm_hi[..., None], 0.0, 0.85)
+    rec = np.clip((crop - 255.0 * am) / (1.0 - am), 0.0, 255.0).astype(np.uint8)
+    # Thin 1px rim-only AA heal removes WebP/PNG edge hairlines while keeping interior texture razor sharp
+    rim_mask = ((sm_hi > 0.04) & (sm_hi < 0.96)).astype(np.uint8) * 255
+    if rim_mask.any():
+        rec = cv2.inpaint(rec, rim_mask, 2, cv2.INPAINT_TELEA)
+
+    out_roi = roi_rgb.astype(np.uint8).copy()
+    out_roi[y0:y1, x0:x1] = rec
+    return out_roi, f"reverse-alpha a={alpha_use:.2f} p={p_opt:.3f} r={r_opt:.1f}", True
+
+
 def detect_ai_badge(corner_rgb: np.ndarray, full_min_dim: int = 1080) -> np.ndarray:
     """Detect isolated low-saturation grey/white 'AI' corner badge across portrait/landscape resolutions."""
     ch, cw = corner_rgb.shape[:2]
@@ -278,23 +376,23 @@ def clean_image(
         tags = []
         star_inpainted = False
         if (score > score_thresh and ncc >= 0.16) or radius_override is not None:
-            star_m = make_superstar_mask((roi_h, roi_w), cx, cy, radius * 1.18, ss=4)
-            mask = (star_m > 0.05).astype(np.uint8) * 255
-            mask = cv2.dilate(mask, np.ones((7, 7), np.uint8), iterations=1)
             roi_u8 = roi.astype(np.uint8)
-            final_roi = cv2.inpaint(roi_u8, mask, 5, cv2.INPAINT_TELEA)
+            final_roi, unb_tag, applied = _reverse_alpha_unblend_star(
+                roi, cx, cy, radius, r_locked=(radius_override is not None)
+            )
             # Post-clean verification checks NCC (star shape), NOT raw Sobel magnitude,
             # so neighboring crisp edges (glasses, runway stripes) are never smudged.
             cx2, cy2, r2, score2, ncc2 = _detect_watermark_internal(
                 final_roi.astype(np.float32), radii=radii, prior_center=prior_center, prior_sigma=prior_sigma
             )
-            if score2 > score_thresh and ncc2 >= 0.25:
-                star_m2 = make_superstar_mask((roi_h, roi_w), cx2, cy2, r2 * 1.24, ss=4)
-                mask2 = cv2.dilate((star_m2 > 0.05).astype(np.uint8) * 255, np.ones((9, 9), np.uint8), iterations=1)
-                final_roi = cv2.inpaint(final_roi, mask2, 6, cv2.INPAINT_TELEA)
-                tags.append(f"star inpaint 2-pass ncc={ncc:.2f}->{ncc2:.2f}")
+            if (not applied and ncc >= 0.25) or (score2 > score_thresh and ncc2 >= 0.32):
+                fb_cx, fb_cy, fb_r = (cx2, cy2, r2) if applied else (cx, cy, radius)
+                star_m_fb = make_superstar_mask((roi_h, roi_w), fb_cx, fb_cy, fb_r * 1.22, ss=4)
+                mask_fb = cv2.dilate((star_m_fb > 0.05).astype(np.uint8) * 255, np.ones((7, 7), np.uint8), iterations=1)
+                final_roi = cv2.inpaint(roi_u8, mask_fb, 5, cv2.INPAINT_TELEA)
+                tags.append(f"star telea-fallback ({unb_tag}, ncc={ncc:.2f}->{ncc2:.2f})")
             else:
-                tags.append(f"star inpaint ncc={ncc:.2f} (score={score:.1f})")
+                tags.append(f"star {unb_tag} (ncc={ncc:.2f}->{ncc2:.2f}, score={score:.1f})")
             out_arr[y0:h, x0:w, :3] = final_roi
             star_inpainted = True
         else:

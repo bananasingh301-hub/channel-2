@@ -12,22 +12,8 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 if _SCRIPT_DIR not in sys.path:
     sys.path.insert(0, _SCRIPT_DIR)
 
-from animlib import iter_scene_panels
-
-ONION_CLASSES = {"PATH_MOVE", "STEP_WALK", "DISINTEGRATE", "KEYFRAME_TRACK"}
-
-
 def _scene_has_onion_motion(scene: dict) -> bool:
-    for _, p in iter_scene_panels(scene, scene.get("id", "scene")):
-        for a in (p.get("actors") or []):
-            if isinstance(a, dict) and (a.get("class") in ONION_CLASSES or isinstance(a.get("path_move"), dict)):
-                return True
-    if scene.get("type") == "split":
-        for side_k in ("left", "right"):
-            panel = scene.get(side_k) or {}
-            for a in (panel.get("actors") or []):
-                if isinstance(a, dict) and isinstance(a.get("path_move"), dict):
-                    return True
+    """v2 image-sequence scenes have no sprite actors or path_move tracks."""
     return False
 
 

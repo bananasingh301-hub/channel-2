@@ -302,6 +302,21 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         errs.append(f"Article screen-time cap exceeded: total type='article' duration is {total_article_s:.2f}s (> {MAX_TOTAL_ARTICLE_S:.1f}s max across the entire video). Trim or replace excess article scenes.")
     if len(scenes) >= 4 and blank_grid_images > 1:
         errs.append(f"Blank-grid cap exceeded: {blank_grid_images} image scenes have no 'plate' (max 1 per episode). Supply downloaded Google Flow images for every visual beat.")
+
+    # Timeline-gap check: prevent gaps from silently falling back to rendering scenes[-1].
+    gap_tol_s = 0.05
+    first_start = float(scenes[0].get("start", 0))
+    if first_start > gap_tol_s:
+        errs.append(f"Timeline gap before first scene '{scenes[0].get('id', '?')}' (starts at {first_start:.2f}s > 0.00s) — would silently render the last scene.")
+    for prev_s, cur_s in zip(scenes, scenes[1:]):
+        prev_end = float(prev_s.get("end", 0))
+        cur_start = float(cur_s.get("start", 0))
+        gap_s = cur_start - prev_end
+        if gap_s > gap_tol_s:
+            errs.append(
+                f"Timeline gap between '{prev_s.get('id', '?')}' (end={prev_end:.2f}s) and "
+                f"'{cur_s.get('id', '?')}' (start={cur_start:.2f}s): {gap_s:.2f}s gap would silently render the last scene."
+            )
     return errs
 
 

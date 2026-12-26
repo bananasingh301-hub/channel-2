@@ -18,10 +18,8 @@ from animlib import (
     ease_in_out_cubic,
     ease_out_back,
     ease_out_cubic,
-    eval_actor,
     hex2rgb,
     render_text,
-    world_to_screen,
 )
 
 _GRID_CACHE: dict[tuple[int, int], tuple[np.ndarray, np.ndarray]] = {}
@@ -153,7 +151,7 @@ def draw_spinning_clock(canvas, spec, local_t, W, H):
 
 
 def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_layer, W, H):
-    """Red sniper/target lock-on crosshair + cached scope vignette (tracks optional actor_id)."""
+    """Red sniper/target lock-on crosshair + cached scope vignette at screen-space pos [x, y]."""
     t0 = float(spec.get("start", 0.0))
     t1 = float(spec.get("end", t0 + 1.5))
     if not (t0 <= local_t <= t1):
@@ -162,21 +160,8 @@ def draw_target_reticle(canvas, spec, local_t, actors_map, sprites_meta, cam_lay
     lock_u = ease_out_back(c01(tau / 0.22))
     fade = c01((t1 - local_t) / 0.12) if (t1 - local_t) < 0.12 else 1.0
 
-    aid = (
-        spec.get("actor_id")
-        or spec.get("target")
-        or (spec.get("attach_to", {}).get("id") if isinstance(spec.get("attach_to"), dict) else None)
-    )
-    if aid and aid in actors_map:
-        a = actors_map[aid]
-        st = eval_actor(a, local_t, actors_map, sprites_meta, H, W=W)
-        tx, ty = world_to_screen(st["wx"], st["wy"], cam_layer, W, H)
-        sp_m = sprites_meta.get(st.get("sprite_override") or a.get("sprite") or "", {})
-        wh = float(a.get("world_h") or sp_m.get("world_h") or 0.25) * float(st.get("scale", 1.0)) * cam_layer[0] * H
-        ty -= wh * 0.55
-    else:
-        pos = spec.get("pos") or [0.5, 0.45]
-        tx, ty = float(pos[0]) * W, float(pos[1]) * H
+    pos = spec.get("pos") or [0.5, 0.45]
+    tx, ty = float(pos[0]) * W, float(pos[1]) * H
 
     drift = max(0.0, 1.0 - tau / 0.45)
     tx += math.sin(tau * 19.0) * 14.0 * drift

@@ -6,7 +6,6 @@ background warps, ambient motes, smoke plumes, recoil blasts, and virtual handhe
 import math
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
 
 def _c01(x: float) -> float:
@@ -61,7 +60,7 @@ def _additive_blend_rgb(canvas_rgb: np.ndarray, glow_rgb: np.ndarray, strength: 
 
 
 # =====================================================================
-# 0. AUTO CHARACTER SHALLOW-DoF BLUR, GROUNDED BREATHING & SHADOWS
+# 0. OPTIONAL PLATE GAUSSIAN BLUR
 # =====================================================================
 def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: list[dict] | None = None) -> np.ndarray:
     """Optional Gaussian background blur controlled by scene["plate_blur"] (default 0 / sharp)."""
@@ -81,125 +80,6 @@ def apply_subject_dof_blur(plate_rgb: np.ndarray, scene: dict, active_actors: li
     if not math.isfinite(sigma) or sigma <= 0.1:
         return plate_rgb
     return cv2.GaussianBlur(plate_rgb, (0, 0), sigmaX=sigma, sigmaY=sigma)
-
-
-def eval_grounded_breathing(t: float, phase: float = 0.0) -> tuple[float, float, float]:
-    """
-    Replaces flag-like body sway (pendulum tilt).
-    Returns (angle_deg=0.0, scale_x, scale_y) pinned at feet: zero lateral wobble, subtle ribcage breath.
-    """
-    breath = math.sin(2.0 * math.pi * 0.28 * t + phase)
-    return 0.0, 1.0 - 0.0020 * breath, 1.0 + 0.0055 * breath
-
-
-def composite_directional_shadow(
-    canvas_rgb: np.ndarray,
-    sprite_rgba: np.ndarray,
-    foot_x: int,
-    foot_y: int,
-    shadow_dir: tuple[float, float] = (0.85, 0.18),
-    opacity: float = 0.34,
-) -> np.ndarray:
-    """Project grounded boot contact AO + directional key-light cast shadow onto canvas_rgb."""
-    H, W = canvas_rgb.shape[:2]
-    sh, sw = sprite_rgba.shape[:2]
-    if sh < 2 or sw < 2:
-        return canvas_rgb
-    alpha = sprite_rgba[:, :, 3].astype(np.float32) / 255.0
-
-    ao_mask = np.zeros((H, W), dtype=np.float32)
-    cv2.ellipse(
-        ao_mask,
-        (int(foot_x), int(foot_y)),
-        (max(10, int(sw * 0.24)), max(4, int(sh * 0.032))),
-        0, 0, 360, 0.45, -1,
-    )
-    ao_mask = cv2.GaussianBlur(ao_mask, (0, 0), 5.0)
-
-    cast_h = max(8, int(sh * 0.24))
-    skew_x = int(sh * 0.45 * float(shadow_dir[0]))
-    src_pts = np.float32([[0, 0], [sw, 0], [0, sh], [sw, sh]])
-    dst_pts = np.float32([
-        [foot_x - sw * 0.5 + skew_x, foot_y - cast_h * float(shadow_dir[1])],
-        [foot_x + sw * 0.5 + skew_x, foot_y - cast_h * float(shadow_dir[1])],
-        [foot_x - sw * 0.5, foot_y],
-        [foot_x + sw * 0.5, foot_y],
-    ])
-    M = cv2.getPerspectiveTransform(src_pts, dst_pts)
-    cast = cv2.warpPerspective(alpha, M, (W, H))
-    cast = cv2.GaussianBlur(cast, (0, 0), 7.0) * float(opacity)
-
-    if canvas_rgb.ndim < 3 or canvas_rgb.shape[2] != 3:
-        return canvas_rgb
-    total_shadow = np.clip(np.maximum(ao_mask, cast), 0.0, 0.55)[:, :, None]
-    canvas_rgb[:] = np.clip(canvas_rgb.astype(np.float32) * (1.0 - total_shadow), 0, 255).astype(np.uint8)
-    return canvas_rgb
-
-
-def draw_compact_sweat_drops(canvas, fx, local_t, actors_map, sprites_meta, cam_layer, W, H, cam_layers=None):
-    """Compact outer-temple teardrop sweat_drops (0.40x head height, strictly positive dx so eyes stay clear)."""
-    from animlib import blit, eval_actor, premult, world_to_screen
-
-    t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 1.5))
-    if not (t0 <= local_t <= t1):
-        return
-    tau = local_t - t0
-
-    att = fx.get("attach_to") or ({"id": fx["target"]} if fx.get("target") else None)
-    if isinstance(att, dict) and att.get("id") in actors_map:
-        t_act = actors_map[att["id"]]
-        st_t = eval_actor(t_act, local_t, actors_map, sprites_meta, H, W=W)
-        eff_cam = cam_layer
-        if cam_layers is not None:
-            t_layer = st_t.get("cam_layer_override") or t_act.get("layer", 2)
-            eff_cam = cam_layers[0] if t_layer == 1 else cam_layers[1]
-        t_sname = st_t.get("sprite_override") or t_act.get("sprite") or ((t_act.get("poses") or [{}])[0].get("sprite"))
-        t_meta = sprites_meta.get(t_sname, {}) if (sprites_meta and t_sname) else {}
-        t_wh = float(t_act.get("world_h") or t_meta.get("world_h") or 0.16) * float(st_t.get("scale", 1.0))
-        is_head = (t_act.get("role") == "character_head") or (
-            float((t_act.get("anchor") or t_meta.get("anchor") or [0.5, 0.5])[1]) >= 0.78
-        )
-        if "offset" in att and att["offset"]:
-            off = [float(att["offset"][0]), float(att["offset"][1])]
-        elif is_head:
-            off = [t_wh * 0.48, -(t_wh * 0.62)]
-        else:
-            off = [0.06, -0.08]
-        cx, cy = world_to_screen(st_t["wx"] + off[0], st_t["wy"] + off[1], eff_cam, W, H)
-        cy += float(st_t.get("yoff", 0.0))
-        zoom_k = float(eff_cam[0])
-        if "size_frac" in fx:
-            size = max(36, int(round(H * float(fx["size_frac"]) * zoom_k)))
-        elif is_head:
-            size = max(36, int(round(t_wh * zoom_k * H * 0.40)))
-        else:
-            size = max(36, int(round(H * 0.08 * zoom_k)))
-    else:
-        cx, cy = world_to_screen(float(fx.get("wx", 0.5)), float(fx.get("wy", 0.4)), cam_layer, W, H)
-        size = max(36, int(round(H * float(fx.get("size_frac", 0.08)))))
-
-    im = Image.new("RGBA", (size * 2, size * 2), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im, "RGBA")
-    mid = size
-    for dx, phase in ((0.06, 0.0), (0.28, 0.34), (0.44, 0.68)):
-        u = (tau * 1.55 + phase) % 1.0
-        px = mid + int(dx * size)
-        py = mid - int(0.12 * size) + int(u * 0.48 * size)
-        r = max(4, int(size * (0.13 + 0.02 * math.sin(u * math.pi))))
-        a = int(240 * (1.0 - 0.35 * u))
-        pts = [(px, py - int(r * 1.85))]
-        for step in range(1, 13):
-            ang = (step / 12.0) * math.pi
-            pts.append((px + int(round(r * math.sin(ang))), py + int(round(r * 0.45 - r * 0.95 * math.cos(ang)))))
-        for step in range(1, 12):
-            ang = math.pi - (step / 12.0) * math.pi
-            pts.append((px - int(round(r * math.sin(ang))), py + int(round(r * 0.45 - r * 0.95 * math.cos(ang)))))
-        d.polygon(pts, fill=(95, 200, 255, a), outline=(18, 22, 28, a))
-        hr = max(2, r // 3)
-        d.ellipse([px - r // 2, py - hr // 2, px - r // 2 + hr, py + hr // 2 + 1], fill=(255, 255, 255, min(255, int(a * 0.85))))
-
-    blit(canvas, premult(np.array(im)), cx - mid, cy - mid, alpha=1.0)
 
 
 # =====================================================================
@@ -406,42 +286,3 @@ def draw_recoil_blast(canvas_rgb: np.ndarray, fx: dict, local_t: float, W: int, 
          "size_frac": 0.055 * scale, "opacity": 0.45 * (1.0 - u * 0.6)},
         local_t, W, H, seed=seed + 91,
     )
-
-
-# =====================================================================
-# 5. TRUE SPLIT / FRACTURE SPRITE ANIMATION
-# =====================================================================
-def draw_split_fracture(canvas_rgb: np.ndarray, sprite_rgba: np.ndarray, fx: dict, local_t: float, W: int, H: int, seed: int = 1):
-    """Splits a premultiplied sprite cleanly along a jagged seam into left & right halves."""
-    t0 = float(fx.get("start", 0.0))
-    t1 = float(fx.get("end", t0 + 1.5))
-    if not (t0 <= local_t <= t1):
-        return
-    u = _ease_out_cubic((local_t - t0) / max(1e-4, t1 - t0))
-    cx, cy = int(float(fx.get("wx", 0.5)) * W), int(float(fx.get("wy", 0.48)) * H)
-    th = max(32, int(H * float(fx.get("world_h", 0.38))))
-    sh, sw = sprite_rgba.shape[:2]
-    tw = max(32, int(round(th * (sw / max(1.0, float(sh))))))
-    spr = cv2.resize(sprite_rgba, (tw, th), interpolation=cv2.INTER_AREA)
-
-    ys = np.arange(th)
-    seam_x = (tw // 2) + (np.sin(ys * 0.055) * tw * 0.045 + np.sin(ys * 0.19) * tw * 0.018).astype(np.int32)
-    mask_l = np.broadcast_to(np.arange(tw)[None, :], (th, tw)) <= seam_x[:, None]
-    left_half, right_half = spr.copy(), spr.copy()
-    left_half[~mask_l] = 0
-    right_half[mask_l] = 0
-
-    sep_px = int(float(fx.get("sep_px", tw * 0.24)) * u)
-    tilt_deg = float(fx.get("tilt_deg", 8.0)) * u
-
-    def _rot(im, deg):
-        return cv2.warpAffine(im, cv2.getRotationMatrix2D((tw / 2.0, th / 2.0), deg, 1.0), (tw, th), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(0, 0, 0, 0))
-
-    if u > 0.03:
-        glow = np.zeros_like(canvas_rgb, dtype=np.float32)
-        g_col = tuple(int(c) for c in (fx.get("glow_color") or [255, 130, 45]))
-        cv2.ellipse(glow, (cx, cy), (max(6, sep_px), int(th * 0.42)), 0, 0, 360, g_col, -1, lineType=cv2.LINE_AA)
-        _additive_blend_rgb(canvas_rgb, cv2.GaussianBlur(glow, (41, 41), 0), strength=0.65 * math.sin(math.pi * min(1.0, u * 1.1)))
-
-    _alpha_blend_rgba(canvas_rgb, _rot(left_half, tilt_deg), cx - tw // 2 - sep_px, cy - th // 2, 1.0, premultiplied=True)
-    _alpha_blend_rgba(canvas_rgb, _rot(right_half, -tilt_deg), cx - tw // 2 + sep_px, cy - th // 2, 1.0, premultiplied=True)
