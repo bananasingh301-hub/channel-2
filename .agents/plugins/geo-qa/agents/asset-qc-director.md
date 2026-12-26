@@ -17,7 +17,7 @@ Inspect the 2 pre-render PNG verification sheets built by `python engine/asset_q
 2. **COLORED_2D_INK_AND_NARRATOR_CONSISTENCY (`qc_cutouts.png` + `cast_manifest.json`):** Confirm every character uses the **Colored 2D Ink Explainer** style (bold `#111111` ink outlines + rich vibrant flat-plus-one-shadow colors — NOT plain B&W stickmen, NOT mismatched photorealistic/anime styles). Permanent narrator (`cast/narrator/`) and all episode Pose-0-locked `pose_cycle` variants share locked outfits, hair, glasses, and proportions. Zero gibberish AI-prompted readable text inside art.
 3. **CLEAN_KEYING_AND_CROPPED_FLAGS (`qc_cutouts.png`):** Every keyed character/prop cutout has **zero enclosed white/magenta holes, pink fringe, or stray floating specks** (`engine/chroma.py check` must pass). Flag any cutout tagged `[CROP_BOT]` so it pins flush to the bottom frame edge (`y >= 0.98`) rather than floating mid-frame.
 4. **INDIA_MAP_SOVEREIGNTY (`india_map.py verify`):** Confirm `data/world_countries_ind_10m.geojson` verification passes (`ok: true`, 9/9 sovereign points including Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`).
-5. **ZERO_LEADER_CLIPS_AND_SAFE_AI_LOOPS:** Confirm zero official leader video/audio clips exist in project assets and any targeted `3s` `360p` `ai_loop` clip contains zero living-leader deepfake speech.
+5. **ZERO_LEADER_CLIPS_AND_ZERO_AI_LOOPS:** Confirm zero official leader video/audio clips, zero deepfake AI speech, and zero 3-second `ai_loop` videos exist in project assets.
 
 Output ONLY:
 - Top line: `ASSET_QC_VERDICT: APPROVED` or `ASSET_QC_VERDICT: REJECT`

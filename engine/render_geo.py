@@ -11,7 +11,6 @@ Combines Pure Photorealistic DSLR Documentary craft with kinetic camera/transiti
     (pose_settle_gap_s=0.25) so explaining_talk never flaps machine-gun fast or jumps hands!
   - Mandatory 2.0s standard cuts / up to 4.0s active-motion holds / <= 6.0s map & article holds
   - Hard <= 20.0s total combined Playwright article cap across the entire video
-  - Mandatory 3s 360p 1-take Omni 1.2 Flash ai_loop clips (>= 2 in Shorts <= 65s, >= max(2, runtime_s // 60) in long-form > 65s)
   - Hard anti-repetition plate caps (incl. split panels) + max 1 blank-grid cutout per episode
   - Virtual camera choreography (camera.keys[] with zoom 1.0-3.2x, pan, focus_target, handheld sway)
   - Screen-space stat_card rendering (AFTER camera crop so zooms NEVER slice off right-edge text!)
@@ -228,7 +227,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
     actor_scenes = 0
     blank_grid_cutouts = 0
     total_article_s = 0.0
-    ai_loop_count = 0
 
     for s_idx, s in enumerate(scenes):
         sid = s.get("id", "?")
@@ -297,13 +295,13 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
         ):
             errs.append(
                 f"[{sid}] Boring Short opener blocked: do not place permanent narrator in the opening 0-3s hook. "
-                "Open frame 0.00s on a concrete unified visual gag/object plate or 3s hero clip."
+                "Open frame 0.00s on a concrete unified visual gag/object plate or action beat."
             )
         if (runtime_s <= 65.0 or is_portrait_meta) and t0 < 0.25 and stype == "cutout" and not meta.get("allow_static_opener") and (runtime_s >= 5.0 or is_portrait_meta):
             if not (_has_camera_motion(s) or s.get("fx") or s.get("cards") or s.get("stat_card")):
                 errs.append(
                     f"[{sid}] Kinetic cold open required: Frame 0 (0-3s) must start mid-action "
-                    "(3s ai_loop hero clip, active camera punch/focus_target, diegetic card, or FX)."
+                    "(active camera punch/focus_target, diegetic card, HyperFrame, or FX)."
                 )
 
         plate_ref = str(s.get("plate") or "").strip()
@@ -378,10 +376,9 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
                 errs.append(f"[{sid}] Map scene ({dur:.2f}s > 6.0s max hold) — split into a tighter zoom beat or cut.")
             _validate_stat_card(sid, s.get("stat_card"), errs)
         elif stype == "ai_loop":
-            ai_loop_count += 1
             cpath = str(s.get("clip_path") or "").strip()
             if not cpath:
-                errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the 3s 360p loop MP4.")
+                errs.append(f"[{sid}] 'ai_loop' scene requires 'clip_path' pointing to the loop MP4.")
             elif check_files and not Path(cpath).is_file():
                 errs.append(f"[{sid}] Missing ai_loop clip_path on disk: '{cpath}'.")
             _validate_actors_style(sid, s.get("actors") or [], style, errs)
@@ -421,14 +418,6 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             f"(> {MAX_TOTAL_ARTICLE_S:.1f}s max across the entire video). Trim or replace excess article scenes."
         )
 
-    if runtime_s >= 30.0 and not meta.get("allow_no_ai_loop"):
-        min_ai_loops = 2 if runtime_s <= 65.0 else max(2, int(runtime_s // 60))
-        if ai_loop_count < min_ai_loops:
-            errs.append(
-                f"Mandatory ai_loop floor not met: found {ai_loop_count} 'ai_loop' scene(s) "
-                f"(need >= {min_ai_loops} mandatory 3s 360p 1-take Omni 1.2 Flash clip(s) for a {runtime_s:.0f}s episode)."
-            )
-
     if len(scenes) >= 4 and blank_grid_cutouts > 1:
         errs.append(
             f"Blank-grid cap exceeded: {blank_grid_cutouts} cutout scenes have no 'plate' (max 1 per episode). "
@@ -451,7 +440,7 @@ def validate_blueprint(bp: dict, check_files: bool = False) -> list[str]:
             errs.append(
                 f"Unified visual-gag ratio not met: pasted cutout actors appear in {actor_scenes}/{len(scenes)} scenes "
                 f"({actor_share * 100.0:.1f}% > 40.0% max, allow <= {max_actor} scenes). "
-                "Keep 60-65%+ of scenes as unified full-frame story-object plates, maps, zoomed articles, or ai_loops (actors: [])."
+                "Keep 60-65%+ of scenes as unified full-frame story-object plates, maps, zoomed articles, or HyperFrames/motion cards (actors: [])."
             )
     return errs
 

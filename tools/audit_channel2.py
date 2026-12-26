@@ -45,11 +45,10 @@ REQUIRED_FILES = [
     "tools/news_radar.py",
     "tools/lint_script.py",
     "tools/tts_scrub.py",
+    "tools/strip_for_flow.py",
     "tools/anchor_words.py",
-    "tools/flow_scraper.py",
     ".agents/skills/geo-topic-radar/scripts/competitor_radar.py",
     ".agents/skills/geo-video-producer/SKILL.md",
-    ".agents/skills/geo-shot-list-gatekeeper/SKILL.md",
     ".agents/plugins/geo-qa/plugin.json",
     ".agents/plugins/geo-qa/agents/fact-script-director.md",
     ".agents/plugins/geo-qa/agents/asset-qc-director.md",
@@ -103,11 +102,11 @@ for f in doc_files:
             FAILS.append(f"[DOC LEAK] {f.relative_to(ROOT)} matched '{pat}'")
 
 REQUIRED_DOCS_SYMBOLS = {
-    "GEMINI.md": ["Colored 2D Ink", "cast/narrator/", "2.0s", "4.0s", "world_countries_ind_10m.geojson", "Anti-Fact-Dump", "audio_library/", "asset-qc-director", "pose_cycle", "lint_script.py"],
+    "GEMINI.md": ["world_countries_ind_10m.geojson", "strip_for_flow.py", "audio_library/", "asset-qc-director", "lint_script.py", "motion_cards.py", "render_continuous.py"],
     "visual_style.md": ["Colored 2D Ink", "2.0s", "4.0s", "focus_target", "red_bar_slit", "top-right", "grain_tile.png"],
     ".agents/plugins/geo-qa/agents/fact-script-director.md": ["TWO_SOURCE_ACCURACY", "ZERO_CLIP_ZERO_DEEPFAKE", "VERDICT: APPROVED"],
     ".agents/plugins/geo-qa/agents/asset-qc-director.md": ["qc_plates.png", "qc_cutouts.png", "ASSET_QC_VERDICT: APPROVED"],
-    ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["COLORED_2D_INK_AND_NARRATOR_DISCIPLINE", "MANDATORY_2S_4S_PACING_AND_CAMERA", "INDIA_MAP_AND_CUTOUT_QUALITY", "VERDICT: APPROVED"],
+    ".agents/plugins/geo-qa/agents/visual-qa-director.md": ["VISUAL_CONSISTENCY_AND_CLEAN_PLATES", "MANDATORY_2S_4S_PACING_AND_MOTION_GRAPHICS", "NO_LEADER_CLIPS_NO_AI_LOOP_AND_ARTICLE_CAP", "INDIA_MAP_SOVEREIGNTY_AND_QUALITY", "SUBTITLES_AND_AUDIO", "VERDICT: APPROVED"],
 }
 for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
     p = ROOT / rel
@@ -120,7 +119,7 @@ for rel, syms in REQUIRED_DOCS_SYMBOLS.items():
 REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["import math", "qc_plates.png", "qc_cutouts.png", "detect_cropped_bottom"],
     "engine/cast_manager.py": ["NARRATOR_CAST_DIR", "Colored 2D ink explainer", "resolve_pose_path", "lock_acting_variant"],
-    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "ai_loop", "render_completed", "blank_grid_cutouts"],
+    "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "pose_cycle", "render_completed", "blank_grid_cutouts"],
     "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA", '"ink"'],
     ".agents/skills/geo-audio-designer/scripts/mix_audio.py": ["validate_gear4_sfx", "TARGET_TP = -1.5"],
 }
@@ -154,11 +153,11 @@ SMOKE_CLIS = [
     "tools/news_radar.py",
     "tools/lint_script.py",
     "tools/tts_scrub.py",
+    "tools/strip_for_flow.py",
     "tools/merge_vo.py",
     "tools/run_whisper.py",
     "tools/anchor_words.py",
     "tools/watermark_remover.py",
-    "tools/flow_scraper.py",
     "engine/map_engine.py",
     "engine/india_map.py",
     "engine/render_continuous.py",

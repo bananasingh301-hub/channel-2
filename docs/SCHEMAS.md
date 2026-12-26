@@ -45,7 +45,7 @@ Produced by `tools/run_whisper.py` -> `engine/animlib.py align-words`:
 ## 3. `projects/<slug>/geo_blueprint.json` (Main Renderer Input)
 
 Consumed by `tools/anchor_words.py --strict` -> `engine/render_geo.py`.
-Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `"continuous"`, `"ai_loop"`.
+Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `"continuous"`.
 (**`"clip"` is hard-banned.**)
 
 ```json
@@ -158,7 +158,6 @@ Supported `scenes[].type` values: `"map"`, `"article"`, `"cutout"`, `"split"`, `
 - **Hard Anti-Repetition & Blank-Grid Caps:** Max 2 uses per plate in Shorts (`<= 65s`), max 3 per plate in long-form (`> 65s`) — **including `split.left/right.plate`**; zero back-to-back duplicate `(plate, camera_angle)`; max 1 blank-grid `cutout` scene without a `plate` per episode (`>= 4` scenes).
 - **Mandatory `2.0s` / `4.0s` / `6.0s` Pacing:** Static `cutout`/`split` scenes `> 2.0s` without active motion are rejected; any `cutout`/`split` scene `> 4.0s` is rejected; `map`/`article` scenes `> 6.0s` are rejected.
 - **Hard `<= 20.0s` Total Article Cap & Real Screenshots:** Total combined `type: "article"` duration across the entire video MUST be `<= 20.0s`. Every `type: "article"` scene requires a real Playwright `screenshot_path`; CLI `--validate-only` verifies every `plate`, `screenshot_path`, and `clip_path` exists on disk.
-- **Mandatory `ai_loop` Floor:** Every episode (`runtime_s >= 30s`) MUST include at least **`1`** `type: "ai_loop"` scene in Shorts (`<= 65s`) and at least **`2`** in long-form (`> 65s`), each pointing to a `3s` `360p` `1 take` `Omni 1.2 Flash` loop `clip_path` (zero living-leader deepfakes).
 - `stat_card.anchor`: strictly `"top-right"` or `"bottom-right"` (never center); rendered in screen space AFTER camera crop so zooms never clip right-edge text.
 - `transition_out.type`: `cut`, `crossfade`, `blur_cut`, `whip_pan`, `whip_blur`, `zoom_in`, `zoom_out`, `flash_cut`, `paper_rip`, `smoke_wipe`.
 

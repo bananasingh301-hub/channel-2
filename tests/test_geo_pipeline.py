@@ -330,31 +330,22 @@ class TestChannel2Pipeline(unittest.TestCase):
             }
             self.assertEqual(render_geo.validate_blueprint(art_ok_bp), [])
 
-            # Mandatory ai_loop floor (>= 1 for Shorts <= 65s, >= 2 for long-form > 65s)
+            # No mandatory ai_loop floor in v2: Shorts and long-form validate cleanly with zero ai_loop scenes
             short_no_loop = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 45.0},
                 "scenes": [
-                    {"id": "m1", "start": 0.0, "end": 2.0, "type": "cutout", "style": "ink", "plate": "p1.png"},
+                    {"id": "m1", "start": 0.0, "end": 2.0, "type": "map", "style": "ink"},
                 ],
             }
-            self.assertTrue(any("mandatory ai_loop floor" in e.lower() for e in render_geo.validate_blueprint(short_no_loop)))
+            self.assertEqual(render_geo.validate_blueprint(short_no_loop), [])
 
-            long_one_loop = {
+            long_no_loop = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 120.0},
                 "scenes": [
-                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink", "clip_path": "loop1.mp4"},
+                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "map", "style": "ink"},
                 ],
             }
-            self.assertTrue(any("mandatory ai_loop floor" in e.lower() for e in render_geo.validate_blueprint(long_one_loop)))
-
-            long_two_loops = {
-                "meta": {"size": [640, 360], "fps": 15, "runtime_s": 120.0},
-                "scenes": [
-                    {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "style": "ink", "clip_path": "loop1.mp4"},
-                    {"id": "l2", "start": 3.0, "end": 6.0, "type": "ai_loop", "style": "ink", "clip_path": "loop2.mp4"},
-                ],
-            }
-            self.assertEqual(render_geo.validate_blueprint(long_two_loops), [])
+            self.assertEqual(render_geo.validate_blueprint(long_no_loop), [])
 
             cap_bp = {
                 "meta": {"size": [640, 360], "fps": 15, "runtime_s": 12.0},
@@ -681,7 +672,7 @@ class TestChannel2Pipeline(unittest.TestCase):
         }
         self.assertTrue(any("kinetic cold open" in e.lower() for e in render_geo.validate_blueprint(static_short)))
 
-        # Allow ai_loop, camera.keys (incl. punch-in-and-out 1.0->1.4->1.0), cards, fx, or stat_card
+        # Allow camera.keys (incl. punch-in-and-out 1.0->1.4->1.0), cards, fx, or stat_card
         for opener in (
             {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.0}, {"t": 1.0, "zoom": 1.4}, {"t": 2.0, "zoom": 1.0}]}},
             {"id": "s0", "start": 0.0, "end": 2.0, "type": "cutout", "plate": "p1.png", "camera": {"keys": [{"t": 0.0, "zoom": 1.1, "focus_target": "a:head"}, {"t": 2.0, "zoom": 1.1, "focus_target": "b:center"}]}},
@@ -699,27 +690,23 @@ class TestChannel2Pipeline(unittest.TestCase):
             }
             self.assertEqual(render_geo.validate_blueprint(bp_ok), [], f"opener rejected: {opener}")
 
-        # 3) Raised ai_loop floor: >= 2 for Shorts (<=65s), >= max(2, runtime_s // 60) for Long-Form (>65s)
+        # 3) Mandatory ai_loop floor removed in v2: Shorts & long-form pass with zero ai_loop scenes
         short_one_loop = {
             "meta": {"size": [1080, 1920], "fps": 30, "runtime_s": 45.0},
             "scenes": [
-                {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
+                {"id": "l1", "start": 0.0, "end": 3.0, "type": "map"},
             ],
         }
-        self.assertTrue(any("need >= 2" in e for e in render_geo.validate_blueprint(short_one_loop)))
+        self.assertEqual(render_geo.validate_blueprint(short_one_loop), [])
 
-        long_180_two = {
+        long_180_no_loop = {
             "meta": {"size": [1920, 1080], "fps": 30, "runtime_s": 180.0},
             "scenes": [
-                {"id": "l1", "start": 0.0, "end": 3.0, "type": "ai_loop", "clip_path": "l1.mp4"},
-                {"id": "l2", "start": 3.0, "end": 6.0, "type": "ai_loop", "clip_path": "l2.mp4"},
+                {"id": "l1", "start": 0.0, "end": 3.0, "type": "map"},
+                {"id": "l2", "start": 3.0, "end": 6.0, "type": "map"},
             ],
         }
-        self.assertTrue(any("need >= 3" in e for e in render_geo.validate_blueprint(long_180_two)))
-        long_180_three = dict(long_180_two, scenes=long_180_two["scenes"] + [
-            {"id": "l3", "start": 6.0, "end": 9.0, "type": "ai_loop", "clip_path": "l3.mp4"},
-        ])
-        self.assertEqual(render_geo.validate_blueprint(long_180_three), [])
+        self.assertEqual(render_geo.validate_blueprint(long_180_no_loop), [])
 
         # 4) plate_blur: "auto" (sigma=4.8 vs 0.0) & edge-case values
         rng_img = np.zeros((128, 128, 3), dtype=np.uint8)
@@ -894,6 +881,26 @@ class TestChannel2Pipeline(unittest.TestCase):
             dslr_art = article_clip.render_article_card(1280, 720, source="Reuters", screenshot_path=str(dslr_shot), progress=0.5, style="dslr")
             self.assertEqual(tuple(int(x) for x in dslr_art[1, 1]), (18, 24, 36))
 
+
+    def test_strip_for_flow_removes_map_hyperframe_article_lines(self):
+        import strip_for_flow
+        sample = (
+            "[HOST] Opening hook line for Google Flow.\n"
+            "[MAP: bbox=66,22,84,38 | highlight=IND:#F59E0B]\n"
+            "[HOST] Yeh line animated map par chalegi.\n"
+            "[HYPERFRAME: flip_counter | $2.3B]\n"
+            "[HOST] Yeh line motion graphic par chalegi.\n"
+            "[ARTICLE: Reuters | Dec 2026 | Deal Signed]\n"
+            "[HOST] Yeh line real Playwright article par chalegi.\n"
+            "[HOST] Closing visual line for Google Flow.\n"
+        )
+        flow_txt, entries = strip_for_flow.strip_script_for_flow(sample)
+        lines = [ln for ln in flow_txt.splitlines() if ln.strip()]
+        self.assertEqual(lines, [
+            "Opening hook line for Google Flow.",
+            "Closing visual line for Google Flow.",
+        ])
+        self.assertEqual([e["kind"] for e in entries], ["MAP", "HYPERFRAME", "ARTICLE"])
 
 if __name__ == "__main__":
     unittest.main()

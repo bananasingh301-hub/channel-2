@@ -14,13 +14,12 @@ Fast, credible, conversational English geopolitics explainer system featuring a 
 - `covered_topics.md` — Channel 2 deduplication log.
 - `data/` — Offline Natural Earth **India-POV** GeoJSON (`world_countries_ind_10m.geojson` — Aksai Chin, Shaksgam Valley, PoK, and Siachen strictly inside `IND`).
 - `engine/` — `render_geo.py`, `render_continuous.py`, `india_map.py`, `map_engine.py`, `cast_manager.py`, `article_clip.py`, `chroma.py`, `build_subtitles.py`, `procedural_fx.py`, `cinematic_fx.py`, `asset_qc.py`, `qa_sheets.py`, `animlib.py`.
-- `tools/` — `news_radar.py`, `lint_script.py`, `tts_scrub.py`, `merge_vo.py`, `run_whisper.py`, `anchor_words.py`, `flow_scraper.py`, `watermark_remover.py`, `audit_channel2.py`.
+- `tools/` — `news_radar.py`, `lint_script.py`, `tts_scrub.py`, `merge_vo.py`, `run_whisper.py`, `anchor_words.py`, `strip_for_flow.py`, `watermark_remover.py`, `audit_channel2.py`.
 - `audio_library/` — Local audio library + `manifest.json` (fetch royalty-free BGM on the go only if missing).
 - `.agents/` — Channel 2 skills and QA plugin (`geo-qa/plugin.json` with `fact-script-director`, `asset-qc-director`, `visual-qa-director`).
 
 ## One-Time Local Setup
 2. Install dependencies: `pip install -r requirements.txt` and `playwright install chromium`.
-3. Optional one-time Google Flow session login for batch downloads: `python tools/flow_scraper.py --login`.
 
 ## Quick CLI Runbook
 1. **Topic Radar (YouTube Data API v3 + Tier-1 News):**
@@ -32,11 +31,11 @@ Fast, credible, conversational English geopolitics explainer system featuring a 
    ```powershell
    python tools\lint_script.py projects\<slug>\script.txt --sources projects\<slug>\sources.md
    python tools\tts_scrub.py projects\<slug>\script.txt --out projects\<slug>\script_tts.txt
+   python tools\strip_for_flow.py projects\<slug>\script.txt --out projects\<slug>\script_for_flow.txt --manifest projects\<slug>\special_visuals_map.json
    ```
 3. **Real Article Screenshots, Flow Download, Cast & Stage 4.5 2-Sheet Asset QC:**
    ```powershell
    python engine\article_clip.py capture-url "<VERIFIED_URL>" --highlight "<exact phrase>" --out projects\<slug>\articles\src1.png
-   python tools\flow_scraper.py --url "https://flow.google.com/project/<id>" --out projects\<slug>\downloads
    python engine\cast_manager.py --project projects\<slug> register --leader <id> --name "Full Name" --outfit "..." --appearance "..."
    python engine\cast_manager.py --project projects\<slug> import-cutout raw.png --leader <id> --style ink --pose neutral --bg white
    python engine\cast_manager.py --project projects\<slug> import-cutout raw_talk.png --leader <id> --style ink --pose neutral_talk --base-pose projects\<slug>\cast\<id>\ink\neutral.png --bg white
