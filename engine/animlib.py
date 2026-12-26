@@ -1342,7 +1342,7 @@ def align_words_to_script(words, script_text, brief_text=None):
     if not words or not script_text:
         return list(words or [])
     brief_nums, brief_nouns = _extract_brief_facts(brief_text)
-    # Parse speaker tags ([HOST], [VOICE: role — tone], [NARRATOR]) with balanced brackets so nested [MAP: bbox=[...]] never leak!
+    # Parse speaker tags ([HOST], [VOICE: role — tone]) with balanced brackets so nested [MAP: bbox=[...]] never leak!
     tag_split = []
     pos, n_len = 0, len(script_text)
     while pos < n_len:
@@ -1371,7 +1371,7 @@ def align_words_to_script(words, script_text, brief_text=None):
         if chunk.startswith("[") and chunk.endswith("]"):
             inner = chunk[1:-1].strip()
             low = inner.lower()
-            if low.startswith("host") or low.startswith("narrator"):
+            if low.startswith("host"):
                 cur_speaker = "host"
             elif low.startswith("voice:"):
                 role = inner.split(":", 1)[1].split("—", 1)[0].split("-", 1)[0].strip()

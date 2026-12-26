@@ -84,9 +84,9 @@ def scrub_for_tts(text: str) -> str:
         line = _strip_visual_cues(line).strip()
         if not line:
             continue
-        # Keep [NARRATOR: ...] / [HOST] / [VOICE: ...] / [CHARACTER: ...] speaker tags intact, scrub only spoken text
+        # Keep [HOST] / [VOICE: ...] / [CHARACTER: ...] speaker tags intact, scrub only spoken text
         prefix = ""
-        m = re.match(r"^(\[(?:NARRATOR|HOST|VOICE|CHARACTER|CHAR)[^\]]*\]\s*)", line, re.IGNORECASE)
+        m = re.match(r"^(\[(?:HOST|VOICE|CHARACTER|CHAR)[^\]]*\]\s*)", line, re.IGNORECASE)
         if m:
             prefix = m.group(1)
             line = line[m.end():]

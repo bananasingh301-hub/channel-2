@@ -4,7 +4,7 @@ asset_qc.py - Channel 2 Stage 4.5 Pre-Render 2-Sheet Asset QC Generator.
 
 Builds 2 crisp verification sheets before rendering:
   1. qc_plates.png  - Colored 2D Ink background plates + 4x zoomed bottom-right watermark audit
-  2. qc_cutouts.png - Permanent narrator + keyed per-video Colored 2D Ink cutouts & props on
+  2. qc_cutouts.png - Keyed per-video Colored 2D Ink cutouts & props on
                       dark checkerboard with [CROP_BOT] flags and fringe/hole visibility
 
 CLI:

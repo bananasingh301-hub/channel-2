@@ -2,7 +2,7 @@
 """
 merge_vo.py - Multi-Voice FFmpeg WAV chunk stitcher & 48 kHz LUFS normalizer.
 
-Concatenates 1 or more voiceover .wav chunks (including multi-speaker narrator +
+Concatenates 1 or more voiceover .wav chunks (including multi-speaker host +
 character TTS chunks such as Puck, Fenrir, Charon, Kore, Aoede) in natural filename
 order, trims dead leading silence on chunk 0 (<= 0.03s for Frame-0 action), trims
 trailing silence gaps between speaker handoffs (<= 0.10s on final chunk to prevent
@@ -24,7 +24,7 @@ import tempfile
 import wave
 from pathlib import Path
 
-KNOWN_SPEAKERS = ("puck", "fenrir", "charon", "kore", "aoede", "zephyr", "leda", "orus", "narrator")
+KNOWN_SPEAKERS = ("puck", "fenrir", "charon", "kore", "aoede", "zephyr", "leda", "orus", "host")
 
 
 def natural_key(path: Path):

@@ -9,7 +9,7 @@ motion_design/demos/
 motion_design/.cache_continuous/
 motion_design/cache/
 
-# Local narrator & cast images (keep cast_manifest.json tracked for tests & portability)
+# Local cast images (keep cast_manifest.json tracked for tests & portability)
 cast/**/*.png
 cast/**/*.jpg
 cast/**/*.jpeg
