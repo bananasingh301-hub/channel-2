@@ -7,11 +7,11 @@
 
 ## 1. Locked Voice & Pacing (100% Hinglish — Single-Pass `Elio`)
 
-- **Host Voice:** **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (never chop/stitch multi-beat emotional chunks; no `[VOICE:]` cameo switching; never use coarse `Charon`).
-- **Verified Pacing Range:** Real measured **`Elio` (`hi-IN`) canonical pace = `~145 WPM`** (`91` words = `37.71s`):
-  - **Companion Short (`55–60s`, never under `40s`):** `~138–145` spoken words
-  - **5-Min Explainer:** **`600–725` spoken words**
-  - **10-Min Explainer:** `~1,400–1,450` spoken words
+- **Host Voice:** **`Elio`** (`hi-IN`, **natural conversational** — **not** warm & soothing) in **clean single-pass TTS ONLY** (never chop/stitch multi-beat emotional chunks; no `[VOICE:]` cameo switching; never use coarse `Charon`). Match the exact dynamic delivery of the reference recording (`poland_russian_drone_elio_narration.wav`): **natural conversational pacing that speeds up on brisk explanations, slows down with pauses on rhetorical questions/verdicts, and returns to its original baseline.**
+- **Measured Reference Pacing (Not a Fixed Cap):** From `poland_russian_drone_elio_narration.wav` (`874` words = `278.12s` / `4m 38s`): **`~189 WPM` average** with natural dynamic variation **`175–205 WPM`** (`175.7–204.5 WPM` across sections). Use this only to estimate runtime — match Elio's natural flow rather than forcing a rigid WPM target:
+  - **Companion Short (`55–60s`, never under `40s`):** `~170–195` spoken words (keep `<= 200` words for the Short cue-cap tier)
+  - **5-Min Explainer:** **`~850–950` spoken words** (reference sample: `874` words = `4m 38s`)
+  - **10-Min Explainer:** `~1,750–1,900` spoken words
   - **No Forced Padding:** Word count must **never** force padding. If the story is complete, do not add filler lines.
 - **Workflow Separation (HARD RULE):** **Write the story first using ONLY the Story and Voice rules below.** Add visual tags (`[MAP:]`, `[HYPERFRAME:]`, `[ARTICLE:]`), run linting, scrub TTS, and build companion files only afterwards in Pass 2.
 

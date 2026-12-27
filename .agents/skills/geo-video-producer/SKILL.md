@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-min 600-725 words & Companion 9:16 ~60s Shorts ~138-145 words @ Elio ~145 WPM, zero forced padding) in everyday spoken Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), writes the story first using only Story & Voice rules, applies runtime-scaled MAP/HYPERFRAME/ARTICLE caps (visual gags via HYPERFRAME; max 2 cue types in Shorts) in Pass 2, notes Whisper in Phase 1.5, and stops at SCRIPT_GATE. Phase 1.5 generates single-pass Elio narration, Whisper timestamps, and uploads to Drive. Zero Gemini-web Phase 2 rendering.
+description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-min ~850-950 words & Companion 9:16 ~60s Shorts ~170-195 words @ Elio natural conversational dynamic pacing ~175-205 WPM / ~189 WPM avg, zero forced padding) in everyday spoken Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), writes the story first using only Story & Voice rules, applies runtime-scaled MAP/HYPERFRAME/ARTICLE caps (visual gags via HYPERFRAME; max 2 cue types in Shorts) in Pass 2, notes Whisper in Phase 1.5, and stops at SCRIPT_GATE. Phase 1.5 generates single-pass Elio narration, Whisper timestamps, and uploads to Drive. Zero Gemini-web Phase 2 rendering.
 ---
 # Geo Video Producer
 
@@ -10,7 +10,7 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 
 ## Locked Channel 2 Defaults
 
-- **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; **`600-725` words** = 5 min; `~1,400-1,450` words = 10 min; **never pad if the story is complete**). Never stitch multi-voice chunks; never use coarse `Charon`.
+- **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, **natural conversational** — **not** warm & soothing; dynamic pacing that speeds up on brisk explanations, slows down with pauses on key questions/verdicts, and returns to baseline, matching reference `poland_russian_drone_elio_narration.wav`) in **clean single-pass TTS ONLY** (measured **`~189 WPM` average, `175–205 WPM` dynamic range**: `~170-195` words = **`55-60s` Short, never under `40s`**; **`~850-950` words** = 5 min; `~1,750-1,900` words = 10 min; **never pad if the story is complete**). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Strict Topic Freshness Rule (HARD BLOCKER):** Every topic pitched at `TOPIC_GATE` MUST be from **today or at most yesterday** (strictly `<= 1 day old` / within 24–36 hours). **NEVER** pitch stories from 2+ days ago unless explicitly requested by the user.
 - **Story & Voice Rules (`voice_style.md`):**
   1. Pre-writing brief: what happened, viewer's question, what led here, what each side says/wants/fears, one angle most people miss.
@@ -24,9 +24,9 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 - **Preserved Visual Systems & Runtime-Scaled Caps (HARD RULE — Google Flow Images Carry ~85–90%+):**
   - **Visual gags must use `[HYPERFRAME:]`** within its cap.
-  - **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**.
-  - **5-Min Video (`600–725` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max).
-  - **~60s Short (`55-60s`, `~138-145` words @ `~145 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
+  - **10-Min Video (`~1,750–1,900` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**.
+  - **5-Min Video (`~850–950` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max).
+  - **~60s Short (`55-60s`, `~170-195` words @ `Elio` `~175-205 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
 
 ## Phase 0: Load Live Repo (`bananasingh301-hub/channel-2` - Always First)
 
@@ -52,12 +52,12 @@ Whisper word-level timestamps are **not** generated in Phase 1 — they run imme
      - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    - Pass `fact-script-director.md` (`VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying caps, word count, `~145 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Elio` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying caps, word count, `Elio` `175-205 WPM` (`~189 WPM` avg) runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Elio` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ## Phase 1.5: `Elio` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
 
 Once `SCRIPT_GATE` is approved, run Phase 1.5 in **Task Mode** inside the exact same chat:
-1. Synthesize clean single-pass **`Elio` (`hi-IN`, warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
+1. Synthesize clean single-pass **`Elio` (`hi-IN`, natural conversational dynamic pacing — matching reference `poland_russian_drone_elio_narration.wav`, NOT warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
 2. Generate word-level Whisper timestamps right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`), or flag `words.json` for immediate local Whisper extraction upon Drive pull.
 3. Upload `voiceover.wav` (plus `words.json`/`words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and **STOP**. Never run Phase 2 rendering inside Gemini web.
 

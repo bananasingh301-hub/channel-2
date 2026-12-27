@@ -15,7 +15,7 @@ Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   5. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
   6. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
-     at Elio's 138-150 WPM (Elio ~145 WPM measured) Hinglish pacing, and recommended unique plate count.
+     at Elio's natural conversational 175-205 WPM (~189 WPM measured avg) Hinglish pacing, and recommended unique plate count.
 
 CLI:
   python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
@@ -28,9 +28,11 @@ from urllib.parse import urlparse
 import sys
 from pathlib import Path
 
-WPM_MIN = 138.0
-WPM_MAX = 150.0
-WPM_MID = 145.0
+# Measured from reference recording poland_russian_drone_elio_narration.wav
+# (874 words in 278.12s = 188.6 WPM avg; natural dynamic section range 175.7-204.5 WPM).
+WPM_MIN = 175.0
+WPM_MAX = 205.0
+WPM_MID = 189.0
 
 _MONTH_RE = r"(?:Jan(?:uary|\.)?|Feb(?:ruary|\.)?|Mar(?:ch|\.)?|Apr(?:il|\.)?|May|Jun(?:e|\.)?|Jul(?:y|\.)?|Aug(?:ust|\.)?|Sep(?:t(?:ember|\.)?|\.)?|Oct(?:ober|\.)?|Nov(?:ember|\.)?|Dec(?:ember|\.)?)"
 _MONTH_ABBR_DOT_RE = re.compile(
@@ -180,7 +182,7 @@ def _strip_balanced_brackets(line: str) -> str:
 
 
 def estimate_runtime_stats(script_text: str, wpm: float | None = None) -> dict:
-    """Estimate spoken word count, runtime range (138-150 WPM (Elio ~145 WPM measured) Elio Hinglish), and plate budget."""
+    """Estimate spoken word count, runtime range (175-205 WPM, Elio ~189 WPM measured avg), and plate budget."""
     words = 0
     for raw in (script_text or "").splitlines():
         s = raw.strip()
@@ -301,7 +303,8 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
                 f"Line {lineno}: Announced fact/claim label ('{m_lbl.group(0)}') — do not announce 'confirmed fact' or 'claim'; just say who thinks what."
             )
 
-    # 7. Runtime-scaled special-visual word caps (at ~145 WPM) + max-2 cue types in 60s Shorts
+    # 7. Runtime-scaled conservative special-visual word caps + max-2 cue types in 60s Shorts
+    #    (kept tight so cues stay <= 5s/10s/15s even during Elio's slower conversational beats)
     total_spoken_words = sum(len(re.findall(r"\b[\w'-]+\b", l)) for _, l in spoken_lines)
     if total_spoken_words <= 200:
         cap_words = {"MAP": 12, "HYPERFRAME": 12, "ARTICLE": 12}
@@ -380,7 +383,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter (Hinglish / Elio)")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
-    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 138-150 WPM (Elio ~145 WPM measured) range)")
+    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 175-205 WPM (Elio ~189 WPM measured avg) range)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -412,7 +415,7 @@ def main() -> int:
     if args.wpm is not None:
         rt_str = f"~{_fmt_mmss(stats['estimated_runtime_s'])} @ {int(stats['wpm'])} WPM"
     else:
-        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 138-150 WPM (Elio ~145 WPM measured)"
+        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 175-205 WPM (Elio ~189 WPM measured avg)"
     print(
         f"SCRIPT LINT PASSED: 0 error(s) | {len(warnings)} warning(s) | {stats['spoken_words']} words ({rt_str}) | "
         f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."

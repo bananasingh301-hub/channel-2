@@ -18,9 +18,9 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s
   * **Real Playwright Article Screenshots** (`engine/article_clip.py`).
   * **Watermark Removal** (`tools/watermark_remover.py` — required to strip Gemini stars / Flow badges before rendering).
 * **STRICT Runtime-Scaled Special-Visual Caps (HARD RULE — Google Flow Images Carry ~85–90%+):**
-  * **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** total · Animated Maps **`<= 20s`** total · Playwright Articles **`<= 20s`** total.
-  * **5-Min Video (`600–725` words — never pad if the story is complete):** HyperFrames **`<= 15s`** total (~36 words max) · Animated Maps **`<= 10s`** total (~24 words max) · Playwright Articles **`<= 10s`** total (~24 words max).
-  * **~60s Short (`55–60s`, `~138–145` words @ `~145 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
+  * **10-Min Video (`~1,750–1,900` words):** HyperFrames **`<= 30s`** total · Animated Maps **`<= 20s`** total · Playwright Articles **`<= 20s`** total.
+  * **5-Min Video (`~850–950` words — never pad if the story is complete):** HyperFrames **`<= 15s`** total (~36 words max) · Animated Maps **`<= 10s`** total (~24 words max) · Playwright Articles **`<= 10s`** total (~24 words max).
+  * **~60s Short (`55–60s`, `~170–195` words @ `Elio` `~175–205 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
   * Never blow a 10-minute special-visual budget inside a 5-minute video.
 * **Dual Script Output for Google Flow (`tools/strip_for_flow.py`):**
   * `script.txt` / `script_tts.txt` keeps **100% of spoken lines** for `Elio` TTS narration, with `[MAP: ...]`, `[HYPERFRAME: ...]`, and `[ARTICLE: ...]` tags marking the exact lines covered by maps, motion graphics, and articles.
@@ -30,10 +30,10 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s
 
 ## 2. Locked Defaults (Story, Voice & Pacing)
 
-* **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (real measured `Elio` pace **`~145 WPM`**):
-  * **Companion Short (`55–60s`, never under `40s`):** `~138–145` spoken words
-  * **5-Min Explainer:** **`600–725` spoken words** (word count must **not** force padding — if the story is complete, don't add lines)
-  * **10-Min Explainer:** `~1,400–1,450` spoken words (never pad if complete)
+* **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, **natural conversational** — **not** warm & soothing; dynamic pacing that speeds up on brisk explanations, slows down with pauses on key questions/verdicts, and returns to baseline, matching reference `poland_russian_drone_elio_narration.wav`) in **clean single-pass TTS ONLY** (measured **`~189 WPM` average, `175–205 WPM` dynamic range** — `874` words = `4m 38s`):
+  * **Companion Short (`55–60s`, never under `40s`):** `~170–195` spoken words (within `<= 200`-word Short cue-cap tier)
+  * **5-Min Explainer:** **`~850–950` spoken words** (word count must **not** force padding — if the story is complete, don't add lines)
+  * **10-Min Explainer:** `~1,750–1,900` spoken words (never pad if complete)
   * Never stitch multi-voice chunks; never use coarse `Charon`.
 * **Story Rules (`voice_style.md`):**
   1. Before writing, note: what happened, the viewer's question, what led here, what each side says/wants/fears, and one angle most people miss.
@@ -94,7 +94,7 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s
 
 ## 4.5. Phase 1.5 Workflow (`Elio` Narration → Drive Upload → Whisper Timestamps — End of Gemini Web)
 
-1. Once `SCRIPT_GATE` is approved, send the Phase 1.5 prompt in the exact same Task Mode chat to synthesize clean single-pass **`Elio` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`.
+1. Once `SCRIPT_GATE` is approved, send the Phase 1.5 prompt in the exact same Task Mode chat to synthesize clean single-pass **`Elio` (`hi-IN`, natural conversational dynamic pacing — matching reference `poland_russian_drone_elio_narration.wav`)** narration (`voiceover.wav`) from `script_tts.txt`.
 2. Run Whisper word-timestamp extraction & alignment right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`), or upload `voiceover.wav` for immediate local Whisper alignment upon pull.
 3. Upload `voiceover.wav` (plus `words.json` / `words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and stop. **Do NOT run Phase 2 in Gemini web.**
 

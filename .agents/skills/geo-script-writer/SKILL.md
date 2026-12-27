@@ -1,10 +1,10 @@
 ---
 name: geo-script-writer
-description: Writes deeply researched, domino-flow, everyday Indian Hinglish geopolitics scripts (Elio voice, hi-IN, single-pass, ~145 WPM; 60s Shorts ~138-145 words, 5-min 600-725 words, 10-min ~1,400-1,450 words, zero forced padding). Writes Pass 1 using only Story & Voice rules, then adds runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] tags (max 2 cue types in Shorts; visual gags via HYPERFRAME), linting, and stripped script_for_flow.txt in Pass 2.
+description: Writes deeply researched, domino-flow, everyday Indian Hinglish geopolitics scripts (Elio voice, hi-IN, single-pass, natural conversational dynamic pacing ~175-205 WPM / ~189 WPM avg matching reference WAV; 60s Shorts ~170-195 words, 5-min ~850-950 words, 10-min ~1,750-1,900 words, zero forced padding). Writes Pass 1 using only Story & Voice rules, then adds runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] tags (max 2 cue types in Shorts; visual gags via HYPERFRAME), linting, and stripped script_for_flow.txt in Pass 2.
 ---
 # Geo Script Writer (Channel 2)
 
-**Single Source of Truth:** Follow `voice_style.md` for all Story & Voice rules, pacing (`~145 WPM` measured `Elio`; Shorts `~138–145` words = `55–60s`; 5-min `600–725` words; never pad if complete), and `GEMINI.md` for production constraints.
+**Single Source of Truth:** Follow `voice_style.md` for all Story & Voice rules, pacing (natural conversational `Elio`, dynamic `175–205 WPM` / `~189 WPM` avg from reference WAV; Shorts `~170–195` words = `55–60s`; 5-min `~850–950` words; never pad if complete), and `GEMINI.md` for production constraints.
 
 ## Locked Story & Voice Rules (Pass 1 Uses ONLY These Rules)
 - **Pre-Writing Brief:** Before writing, note what happened, the viewer's question, what led here, what each side says/wants/fears, and one angle most people miss.
@@ -16,9 +16,9 @@ description: Writes deeply researched, domino-flow, everyday Indian Hinglish geo
 
 ## Runtime-Scaled Special-Visual Caps (HARD RULE)
 Keep **~85–90%+** of spoken words for Google Flow visuals. **Visual gags must use `[HYPERFRAME:]`** within its cap:
-- **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**
-- **5-Min Video (`600–725` words — never pad if complete):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max)
-- **~60s Short (`55–60s`, `~138–145` words @ `~145 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
+- **10-Min Video (`~1,750–1,900` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**
+- **5-Min Video (`~850–950` words — never pad if complete):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max)
+- **~60s Short (`55–60s`, `~170–195` words @ `Elio` `~175–205 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
 
 ## Mandatory 3-Step Research → Story-First Pass 1 → Tags/Lint/Files Pass 2
 1. **Deep Web Research Pass (BEFORE Writing):**
@@ -28,4 +28,4 @@ Keep **~85–90%+** of spoken words for Google Flow visuals. **Visual gags must 
 3. **Pass 2 — Insert Tags, Lint & Build Files:**
    - Place `[MAP: ...]`, `[HYPERFRAME: ...]`, or `[ARTICLE: ...]` on its own line immediately above the exact short spoken lines they cover, strictly inside the caps above (max 2 cue types in Shorts).
    - Write `sources.md` and `pinned_comment.txt`, then run `tools/lint_script.py`, `tools/tts_scrub.py`, and `tools/strip_for_flow.py`.
-4. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show clean spoken narration (`script_tts.txt`), stripped `script_for_flow.txt`, reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying caps, word count, `~145 WPM` runtime range, explicit Whisper schedule (`Phase 1.5`), `sources.md`, and `pinned_comment.txt` — then **STOP**.
+4. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show clean spoken narration (`script_tts.txt`), stripped `script_for_flow.txt`, reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying caps, word count, `Elio` `175–205 WPM` (`~189 WPM` avg) runtime range, explicit Whisper schedule (`Phase 1.5`), `sources.md`, and `pinned_comment.txt` — then **STOP**.

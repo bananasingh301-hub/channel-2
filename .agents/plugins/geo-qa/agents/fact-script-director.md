@@ -15,12 +15,12 @@ Audit every Phase 1 topic pitch and `script.txt` + `sources.md` against `GEMINI.
    - Flowing everyday spoken Hinglish — **REJECT** news-bulletin Hindi (*"suraksha ki chinta"*, *"naagrik"*, *"nirnay"*) where everyday Hindi (*"darr"*, *"aam log"*, *"faisla"*) and common English words belong.
    - Hard terms, unfamiliar places, and big amounts are explained simply.
    - Humour only if natural, at most 2–3 times, never about people getting hurt. **HARD REJECT any joke in stories involving deaths or injuries.**
-4. **ZERO_CLIP_ZERO_DEEPFAKE:** **HARD REJECT** any `[CLIP:]` cue, official leader video/audio clip, lower-third source credit bar, deepfake AI leader speech, or stitched multi-voice chunks (single-pass `Elio` `hi-IN` only).
+4. **ZERO_CLIP_ZERO_DEEPFAKE:** **HARD REJECT** any `[CLIP:]` cue, official leader video/audio clip, lower-third source credit bar, deepfake AI leader speech, or stitched multi-voice chunks (single-pass natural conversational `Elio` `hi-IN` only — dynamic pacing, not warm & soothing).
 5. **ANTI_FACT_DUMP_AND_VISUAL_CAPS:**
    - Max 1 number/date per spoken sentence (extra stats belong on visual cards; must pass One-Listen Test).
    - Must pass `tools/lint_script.py --sources` with `0 error(s)`.
    - Must stay inside the **Runtime-Scaled Special-Visual Caps** (`GEMINI.md` Section 1): visual gags must use `[HYPERFRAME:]` within its cap, and **60s Shorts may use at most 2** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]`.
-   - Word count must not force padding (5-min allows `600–725` words; if the story is complete, no filler).
+   - Word count must not force padding (5-min reference `~850–950` words at Elio's natural conversational `175–205 WPM`; if the story is complete, no filler).
    - Include 1 sharp debate question in `pinned_comment.txt`.
 6. **STORY_CRAFT_AND_BANS (HARD REJECT):** Even if every fact is true, **REJECT** any script that fails EITHER the positive story rules OR the negative bans:
    - **Positive Story Requirements:**
