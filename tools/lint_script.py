@@ -4,12 +4,17 @@ lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2 (Hingl
 
 Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
-     Exempts weapon/platform designations (e.g., S-400, F-35, J-10CE) and consecutive fiscal years (e.g., 2024-25).
+     Exempts weapon/platform designations (e.g., S-400, F-35, Kh-101, J-10CE) and consecutive fiscal years (e.g., 2024-25).
   2. Zero-Clip / Zero-Cliche Ban: rejects [CLIP:] cues, "Imagine..." openers, greeting fluff,
-     and lazy meta-signposting ("asli twist yeh...", "asli shock yeh...").
-  3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
+     lazy meta-signposting ("asli twist yeh..."), TV-anchor/detective drama ("suraag jodte hain"),
+     and announcing "confirmed fact" / "unverified claim" labels.
+     ("Sochiye..." is allowed for comparisons only — audited by QA.)
+  3. Special-Visual Caps: runtime-scaled word caps for [MAP:], [HYPERFRAME:], and [ARTICLE:],
+     plus max 2 of the 3 cue types in 60s Shorts (<= 200 spoken words).
+  4. Non-Blocking Warnings: warns on sequential "pehla, doosra, teesra" listicle markers without failing.
+  5. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
-  4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
+  6. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
      at Finn's 138-150 WPM (Finn ~145 WPM measured) Hinglish pacing, and recommended unique plate count.
 
 CLI:
@@ -43,13 +48,13 @@ _NON_WEAPON_PREFIXES = (
 )
 _WEAPON_DESIGNATION_RE = re.compile(
     rf"\b(?!(?:{_NON_WEAPON_PREFIXES})\b)"
-    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*"
+    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak|Kh)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*"
     r"(?:-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,3}[A-Za-z0-9]*)*\b"
 )
 
 
 def _strip_exempt_number_tokens(sent: str) -> str:
-    """Exempt weapon/platform designations (S-400, F-35, J-10CE, C-130J-30) and consecutive fiscal years (2024-25, FY24-25)."""
+    """Exempt weapon/platform designations (S-400, F-35, Kh-101, J-10CE, C-130J-30) and consecutive fiscal years (2024-25, FY24-25)."""
     def _fiscal_repl(m: re.Match[str]) -> str:
         if m.group(1) is not None:
             y1 = int(m.group(1))
@@ -64,6 +69,8 @@ def _strip_exempt_number_tokens(sent: str) -> str:
     cleaned = _FISCAL_YEAR_RE.sub(_fiscal_repl, sent)
     cleaned = _WEAPON_DESIGNATION_RE.sub(" ", cleaned)
     return cleaned
+
+
 NUM_TOKEN_RE = re.compile(
     rf"(?:\b{_MONTH_RE}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+(?:1[89]\d{{2}}|20\d{{2}})\b"
     rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_RE},?\s+(?:1[89]\d{{2}}|20\d{{2}})\b"
@@ -75,6 +82,7 @@ NUM_TOKEN_RE = re.compile(
     r"|\b\d+(?:\.\d+)?\b)",
     re.IGNORECASE,
 )
+# Note: "Sochiye..." is allowed for comparisons only (not banned here; audited by QA).
 BANNED_OPENER_RE = re.compile(
     r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|namaskar\s+dosto|dosto\s+aaj|imagine\b)",
     re.IGNORECASE,
@@ -83,10 +91,22 @@ BANNED_OPENER_RE = re.compile(
 MELODRAMA_RE = re.compile(
     r"\b(?:"
     r"halchal(?:\s+macha)?|duniya\s+hil\s+gayi|sabke\s+hosh\s+ud\s+gaye|hosh\s+ud\s+gaye|"
-    r"khalbhali|bhuchal|beijing\s+se\s+(?:lekar\s+)?washington\s+tak"
+    r"khalbhali|bhuchal|beijing\s+se\s+(?:lekar\s+)?washington\s+tak|"
+    r"suraag\s+jod\w*|kadiyan\s+jod\w*|parda\s+faash|raaz\s+khul\w*"
     r")\b",
     re.IGNORECASE,
 )
+
+LABEL_ANNOUNCE_RE = re.compile(
+    r"\b(?:confirmed\s+fact|unverified\s+claim|sirf\s+ek\s+claim)\b",
+    re.IGNORECASE,
+)
+
+LISTICLE_ORDINAL_RE = re.compile(
+    r"\b(pehla|doosra|teesra)\b",
+    re.IGNORECASE,
+)
+
 SPECIAL_TAG_RE = re.compile(r"^\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:", re.IGNORECASE)
 
 META_SIGNPOST_RE = re.compile(
@@ -162,6 +182,30 @@ def estimate_runtime_stats(script_text: str, wpm: float | None = None) -> dict:
     }
 
 
+def lint_script_warnings(script_text: str) -> list[str]:
+    """Return non-blocking WARNING strings (never fail the build)."""
+    warnings: list[str] = []
+    if not (script_text or "").strip():
+        return warnings
+
+    spoken_chunks: list[str] = []
+    for raw in script_text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        cleaned = _strip_balanced_brackets(s).strip()
+        if cleaned:
+            spoken_chunks.append(cleaned)
+
+    full_spoken = " ".join(spoken_chunks)
+    found = sorted({m.lower() for m in LISTICLE_ORDINAL_RE.findall(full_spoken)})
+    if len(found) >= 2:
+        warnings.append(
+            f"Listicle numbering warning ({', '.join(found)}): prefer domino cause-effect transitions over 'pehla, doosra, teesra'."
+        )
+    return warnings
+
+
 def lint_script_text(script_text: str, sources_text: str | None = None) -> list[str]:
     """Return list of blocking ERROR strings (empty list == PASS)."""
     errs: list[str] = []
@@ -209,16 +253,23 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
                     "Move extra breakdown onto visual cards and keep spoken voice to 1 headline number per breath."
                 )
 
-
-    # 5. Banned TV-news melodrama phrases
+    # 5. Banned TV-news anchor & detective drama phrases
     for lineno, line in spoken_lines:
         m_mel = MELODRAMA_RE.search(line)
         if m_mel:
             errs.append(
-                f"Line {lineno}: Banned TV-news melodrama ('{m_mel.group(0)}') — replace hype with verified facts, backstory, or concrete impact."
+                f"Line {lineno}: Banned anchor/detective drama ('{m_mel.group(0)}') — replace drama with plain facts and domino cause-effect."
             )
 
-    # 6. Runtime-scaled special-visual word caps (at ~145 WPM)
+    # 6. Never announce "confirmed fact" / "unverified claim" labels — just attribute who thinks what
+    for lineno, line in spoken_lines:
+        m_lbl = LABEL_ANNOUNCE_RE.search(line)
+        if m_lbl:
+            errs.append(
+                f"Line {lineno}: Announced fact/claim label ('{m_lbl.group(0)}') — do not announce 'confirmed fact' or 'claim'; just say who thinks what."
+            )
+
+    # 7. Runtime-scaled special-visual word caps (at ~145 WPM) + max-2 cue types in 60s Shorts
     total_spoken_words = sum(len(re.findall(r"\b[\w'-]+\b", l)) for _, l in spoken_lines)
     if total_spoken_words <= 200:
         cap_words = {"MAP": 12, "HYPERFRAME": 12, "ARTICLE": 12}
@@ -227,6 +278,7 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
     else:
         cap_words = {"MAP": 48, "HYPERFRAME": 72, "ARTICLE": 48}
     used_words = {"MAP": 0, "HYPERFRAME": 0, "ARTICLE": 0}
+    used_types: set[str] = set()
     pending_kind = None
     for raw in script_text.splitlines():
         s = raw.strip()
@@ -236,6 +288,7 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
         if m_sp:
             rk = m_sp.group(1).upper()
             pending_kind = "HYPERFRAME" if rk == "MOTION" else rk
+            used_types.add(pending_kind)
             cleaned_sp = _strip_balanced_brackets(s).strip()
             if cleaned_sp:
                 used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", cleaned_sp))
@@ -244,6 +297,13 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
         if pending_kind:
             used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", _strip_balanced_brackets(s)))
             pending_kind = None
+
+    if total_spoken_words <= 200 and len(used_types) > 2:
+        errs.append(
+            f"60s Short special-visual cap exceeded: used all 3 cue types ({', '.join(sorted(used_types))}); "
+            "at most 2 of MAP, HYPERFRAME, and ARTICLE are allowed in Shorts."
+        )
+
     for k, used in used_words.items():
         if used > cap_words[k]:
             errs.append(
@@ -306,10 +366,15 @@ def main() -> int:
         sources_txt = sp.read_text(encoding="utf-8")
 
     errs = lint_script_text(script_txt, sources_text=sources_txt)
+    warnings = lint_script_warnings(script_txt)
     if errs:
         print("SCRIPT LINT FAILED:")
         for e in errs:
             print(" -", e)
+        if warnings:
+            print("WARNINGS:")
+            for w in warnings:
+                print(" !", w)
         return 1
     stats = estimate_runtime_stats(script_txt, wpm=args.wpm)
     if args.wpm is not None:
@@ -317,9 +382,11 @@ def main() -> int:
     else:
         rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 138-150 WPM (Finn ~145 WPM measured)"
     print(
-        f"SCRIPT LINT PASSED: 0 error(s) | {stats['spoken_words']} words ({rt_str}) | "
+        f"SCRIPT LINT PASSED: 0 error(s) | {len(warnings)} warning(s) | {stats['spoken_words']} words ({rt_str}) | "
         f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."
     )
+    for w in warnings:
+        print(" WARNING:", w)
     return 0
 
 

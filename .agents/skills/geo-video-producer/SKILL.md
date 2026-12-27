@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 ~60s Shorts (55-60s / ~138-145 words @ Finn ~145 WPM)) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), deep multi-POV research, zero cheap TV-news melodrama, runtime-scaled MAP/HYPERFRAME/ARTICLE caps, notes when Whisper timestamps run (Phase 1.5), and stops at SCRIPT_GATE with script_tts.txt and stripped script_for_flow.txt. Phase 1.5 generates single-pass Finn narration in Task Mode, runs/prepares Whisper timestamps, and uploads to Drive. Downloaded Google Flow images are cleaned with tools/watermark_remover.py and rendered/mixed locally — zero Gemini-web Phase 2 rendering, no cast/cutout pipeline, and no 3-second ai_loop videos.
+description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-min 600-725 words & Companion 9:16 ~60s Shorts ~138-145 words @ Finn ~145 WPM, zero forced padding) in everyday spoken Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), writes the story first using only Story & Voice rules, applies runtime-scaled MAP/HYPERFRAME/ARTICLE caps (visual gags via HYPERFRAME; max 2 cue types in Shorts) in Pass 2, notes Whisper in Phase 1.5, and stops at SCRIPT_GATE. Phase 1.5 generates single-pass Finn narration, Whisper timestamps, and uploads to Drive. Zero Gemini-web Phase 2 rendering.
 ---
 # Geo Video Producer
 
@@ -10,16 +10,23 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 
 ## Locked Channel 2 Defaults
 
-- **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; `~700-725` words = 5 min @ `~145 WPM`; `~1,400-1,450` words = 10 min @ `~145 WPM`). Never stitch multi-voice chunks; never use coarse `Charon`.
-- **Zero Cheap TV-News Melodrama - Multi-POV Substance Lock (HARD RULE):** NEVER write sensational anchor filler (*"Beijing se lekar Washington tak halchal macha di"*, *"duniya hil gayi"*, *"sabke hosh ud gaye"*). Replace hype with **hard verified facts, historical backstories, multiple opposing points of view** (domestic/fiscal/taxpayer, security, adversary, US/ally, and India), and **concrete real-world impacts**.
+- **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; **`600-725` words** = 5 min; `~1,400-1,450` words = 10 min; **never pad if the story is complete**). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Strict Topic Freshness Rule (HARD BLOCKER):** Every topic pitched at `TOPIC_GATE` MUST be from **today or at most yesterday** (strictly `<= 1 day old` / within 24–36 hours). **NEVER** pitch stories from 2+ days ago unless explicitly requested by the user.
-- **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
-- **Locked Narrative Structure (`voice_style.md`):** Pick **1 best-fit narrative engine** per video, scale angle count to runtime, rotate `engine_used` via `covered_topics.md`, and write natural single-flow narration (no choppy staccato breaks). Never write flat news summaries, bio clutter, greetings, `"Imagine..."`, or meta-signposting (*"asli twist yeh hai"*).
+- **Story & Voice Rules (`voice_style.md`):**
+  1. Pre-writing brief: what happened, viewer's question, what led here, what each side says/wants/fears, one angle most people miss.
+  2. Everyday visual opener (`"Sochiye..."` optional, for comparisons only — never an invented scene presented as news; do not repeat the same opener style or comparison as the last 3 videos in `covered_topics.md`).
+  3. Ask the main question early; answer it near the end by joining key points and giving a clear verdict.
+  4. Domino cause-effect flow with no `"pehla, doosra, teesra"`; details/experts only if they support the main question; cut any line the story works without.
+  5. Look for a real India link first; never force one.
+  6. Explain hard terms/places/big amounts simply; never invent facts/quotes; never announce `"confirmed fact"` or `"claim"` (just say who thinks what).
+  7. Zero anchor or detective drama (*"suraag jodte hain"*, *"halchal"*), zero greetings, zero `"Imagine..."`, zero bio clutter, zero meta-signposting (*"asli twist yeh hai"*).
+  8. Humour only if natural, at most 2–3 times, never about people getting hurt, and **zero jokes in stories with deaths or injuries**.
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 - **Preserved Visual Systems & Runtime-Scaled Caps (HARD RULE — Google Flow Images Carry ~85–90%+):**
+  - **Visual gags must use `[HYPERFRAME:]`** within its cap.
   - **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**.
-  - **5-Min Video (`~700–725` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max).
-  - **~60s Short (`55-60s`, `~138-145` words @ `~145 WPM`):** HyperFrames **`<= 5s`** (max 1 beat, `<= 12` words) · Animated Maps **`<= 5s`** (max 1 beat, `<= 12` words) · Playwright Articles **`<= 5s`** (max 1 beat, `<= 12` words).
+  - **5-Min Video (`600–725` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max).
+  - **~60s Short (`55-60s`, `~138-145` words @ `~145 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
 
 ## Phase 0: Load Live Repo (`bananasingh301-hub/channel-2` - Always First)
 
@@ -31,24 +38,21 @@ Whisper word-level timestamps are **not** generated in Phase 1 — they run imme
 
 1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — TODAY OR YESTERDAY ONLY):**
    - **Strict Freshness Gate:** Filter all radar candidates strictly to **today or yesterday** (`<= 1 day old` / `--max-age-h 36`). Reject anything 2+ days old.
-   - Skip duplicates in `covered_topics.md`.
+   - Skip duplicates in `covered_topics.md` and check the last 3 videos' `opener_style`.
    - Run 80/20 Wire-First radar: run `tools/news_radar.py --max-age-h 18` first, then poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`) and score with `competitor_radar.py --input <out_dir>/yt_raw.json --max-age-h 36 --mode short|long --out <out_dir>/radar_today.json` as the Saturation Gate. Never fall back to evergreen memory topics.
-   - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
+   - Enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Mandatory Deep Web Research Pass (BEFORE Writing):**
-   - Search across primary, economic, and defence sources (PIB, ministry docs, think tanks, financial press, trade/budget reports) to lock:
-     - **Hard facts & historical backstory** (named companies, units, programs, budget lines, past treaties).
-     - **Multiple opposing points of view** (domestic/fiscal/taxpayer pushback, security rationale, adversary official response, US/ally pressure, India impact).
-     - **At least 1 hidden structural mechanism or constraint** (fiscal/debt trap, treaty loophole, demographic math, supply-chain choke).
+   - Search across primary, economic, and defence sources to complete the pre-writing brief: what happened (checked dates), viewer's question, what led here, what each side says/wants/fears, one angle most people miss, and whether a genuine India link exists.
 
-3. **2-Pass Write-First-Then-Tag Script, Flow-Strip & `SCRIPT_GATE` (HARD STOP):**
-   - **Pass 1 (Pure Story):** Draft the complete spoken Hinglish script with **zero visual tags** so the flow never gets chopped.
-   - **Pass 2 (Tag & Strip):** Insert `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags strictly inside the runtime-scaled caps above, write `sources.md` and `pinned_comment.txt`, and run:
-     - `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required; weapon designations like `S-400`/`F-35` and fiscal years like `2024-25` are exempt from number counting)
+3. **2-Pass Story-First Script, Tagging, Lint & `SCRIPT_GATE` (HARD STOP):**
+   - **Pass 1 (Story & Voice Rules ONLY):** Draft the complete spoken Hinglish script using **only Story and Voice rules** — zero visual tags, zero linter/file mechanics yet. Cut any line the story works without; never pad.
+   - **Pass 2 (Tags, Linting & Files):** Insert `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` tags strictly inside the caps above (visual gags via `[HYPERFRAME:]`; max 2 cue types in 60s Shorts), write `sources.md` and `pinned_comment.txt`, and run:
+     - `python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md` (`0 error(s)` required)
      - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
-   - Pass `fact-script-director.md` (**including Gate 6 multi-POV substance + zero-melodrama check** -> `VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying it stays inside the runtime-scaled caps, word count, `~145 WPM` runtime range (confirming `55-60s` for Shorts), **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   - Pass `fact-script-director.md` (`VERDICT: APPROVED`).
+   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying caps, word count, `~145 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ## Phase 1.5: `Finn` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
 
@@ -71,9 +75,10 @@ Once the user pulls `voiceover.wav` (and `words.json`) from Drive and downloads 
 - Separate Drive workspace (`Channel2_Pipeline/` only; never `Video_Pipeline/`).
 - India Map Sovereignty (Aksai Chin, Shaksgam Valley, PoK, Siachen strictly inside `IND`).
 - **Strict Topic Freshness:** Zero topics older than yesterday (`> 1 day old` / `> 36h`) unless explicitly requested.
-- **Zero Cheap TV-News Melodrama:** No *"Beijing se Washington tak halchal"*, *"duniya hil gayi"*, or empty hype — facts, backstories, opposing POVs, and impacts only.
+- **Zero Anchor or Detective Drama:** No *"Beijing se Washington tak halchal"*, *"duniya hil gayi"*, *"suraag jodte hain"*, or empty hype.
+- **Zero Jokes in Casualty Stories:** Never joke about people getting hurt; in stories with deaths or injuries, use zero jokes.
 - Zero `[CLIP:]`, real-world leader footage, lower-third source credit bars, or deepfake AI leader speech.
 - Zero 3-second `ai_loop` videos anywhere in the pipeline.
 - Zero image-generation prompt pipelines, cast/character cutouts, or separate legacy style switches.
-- Never exceed runtime-scaled caps for HyperFrames, Maps, or Playwright Articles.
+- Never exceed runtime-scaled caps for HyperFrames, Maps, or Playwright Articles (and max 2 of the 3 cue types in 60s Shorts).
 - Never skip `TOPIC_GATE`, deep web research, `SCRIPT_GATE`, plate watermark QC, or final `visual-qa-director`.

@@ -817,5 +817,48 @@ class TestChannel2Pipeline(unittest.TestCase):
             self.assertLess(float(abs(cleaned2[735, 1449].mean() - 65.0)), 18.0)
 
 
+    def test_lint_script_new_channel2_rules(self):
+        good_src = "- https://a.example/1\n- https://b.example/2\n"
+
+        # 1) 60s Short using all 3 cue types fails; using 2 passes
+        short_3 = (
+            "[MAP: border]\nLine one map.\n"
+            "[HYPERFRAME: gag]\nLine two gag.\n"
+            "[ARTICLE: Reuters]\nLine three article.\n"
+        )
+        errs_3 = lint_script.lint_script_text(short_3, good_src)
+        self.assertTrue(any("at most 2" in e for e in errs_3), errs_3)
+
+        short_2 = (
+            "[MAP: border]\nLine one map.\n"
+            "[HYPERFRAME: gag]\nLine two gag.\n"
+        )
+        self.assertEqual(lint_script.lint_script_text(short_2, good_src), [])
+
+        # 2) Detective drama & announced fact/claim labels are blocked
+        errs_det = lint_script.lint_script_text("Aaiye suraag jodte hain aur dekhte hain kya hua.\n", good_src)
+        self.assertTrue(any("anchor/detective drama" in e for e in errs_det), errs_det)
+
+        errs_lbl = lint_script.lint_script_text("Yeh confirmed fact hai aur baaki unverified claim hai.\n", good_src)
+        self.assertTrue(any("fact/claim label" in e for e in errs_lbl), errs_lbl)
+
+        # 3) "Sochiye..." is allowed (not blocked by opener ban)
+        self.assertEqual(
+            lint_script.lint_script_text("Sochiye aapke ghar ki bijli raat ko kat jaaye.\n", good_src),
+            [],
+        )
+
+        # 4) Kh-101 weapon designation exempted
+        self.assertEqual(
+            lint_script.lint_script_text("20 November 2026 ko Kh-101 missile Poland mein giri.\n", good_src),
+            [],
+        )
+
+        # 5) "pehla, doosra, teesra" is a WARNING, not a blocking error
+        listicle_script = "Pehla mudda yeh hai. Doosra mudda woh hai. Teesra mudda aage aata hai.\n"
+        self.assertEqual(lint_script.lint_script_text(listicle_script, good_src), [])
+        warns = lint_script.lint_script_warnings(listicle_script)
+        self.assertTrue(any("Listicle numbering warning" in w for w in warns), warns)
+
 if __name__ == "__main__":
     unittest.main()

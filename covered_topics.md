@@ -1,7 +1,8 @@
 # Channel 2 Covered & Skipped Topics Log
 
-Permanent deduplication log for the **Hinglish Geopolitics Explainer** channel.
-Append every produced or skipped topic here: `YYYY-MM-DD | STATUS | Slug | engine_used | primary_angle | ocean_status | Topic`
+Permanent deduplication and opener-rotation log for the **Hinglish Geopolitics Explainer** channel.
+Append every produced or skipped topic here: `YYYY-MM-DD | STATUS | Slug | opener_style | primary_angle | ocean_status | Topic`
+*(Do not repeat the same `opener_style` or comparison as the last 3 videos.)*
 
 <!-- Status values: PRODUCED, IN_PROGRESS, SKIPPED -->
 2026-12-21 | PRODUCED | 2026-12-21_us_chip_gps_lock | legacy_untracked | legacy_untracked | legacy_untracked | U.S. Senate unanimously passes AI chip export controls + location tracking amid Nvidia scandal (1-min pipeline test)

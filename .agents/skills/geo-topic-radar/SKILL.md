@@ -1,13 +1,13 @@
 ---
 name: geo-topic-radar
-description: Speed-first 80/20 Blue-Ocean geopolitics topic discovery using news_radar.py (<= 18h breaking primary wires first) + competitor_radar.py as a SATURATION GATE (auto-skipping stories already covered by Hindi competitors unless a post-upload trigger exists), 4-Point TOPIC_GATE Scorecard, and 5-Lens Multi-Source Angle Collision. Hard-bans silent fallback to evergreen memory topics.
+description: Speed-first 80/20 Blue-Ocean geopolitics topic discovery using news_radar.py (<= 18h breaking primary wires first) + competitor_radar.py as a SATURATION GATE (auto-skipping stories already covered by Hindi competitors unless a post-upload trigger exists), 4-Point TOPIC_GATE Scorecard, and multi-source research checks. Hard-bans silent fallback to evergreen memory topics.
 ---
 # Geo Topic Radar (Channel 2 — 80/20 Blue-Ocean Speed First)
 
 Defer technical and voice rules to `GEMINI.md` and `voice_style.md`.
 
 ## Step 1 — Run the 80/20 Wire-First + Saturation Gate Radar
-1. Check `covered_topics.md` first (`YYYY-MM-DD | STATUS | Slug | engine_used | primary_angle | ocean_status | Topic`) to skip duplicates and avoid repeating the previous video's narrative engine.
+1. Check `covered_topics.md` first (`YYYY-MM-DD | STATUS | Slug | opener_style | primary_angle | ocean_status | Topic`) to skip duplicates and note the last 3 videos' `opener_style` so openers are not repeated.
 2. **Primary Wire / Breaking Radar FIRST (80% — Topic Generator):**
    `python tools/news_radar.py --max-age-h 18 --out <out_dir>/news_today.json`
    - Default window is **`<= 18h`** for breaking Shorts speed (use `--max-age-h 36` only when scouting `ANGLE_GAP_ONLY` follow-ups).
@@ -24,17 +24,17 @@ Defer technical and voice rules to `GEMINI.md` and `voice_style.md`.
 - **`ANGLE_GAP_ONLY` (Amber Light):** `<= 36h` old AND already covered by a competitor — allowed **ONLY** if a brand-new trigger occurred *after* their upload (official rebuttal, leaked clause, market/shipping fallout).
 - **`RED_OCEAN` / `SATURATED` (Auto-Skip):** Already uploaded by 1+ big Hindi channel with no new post-upload trigger. **Drop it immediately.**
 
-## Step 3 — 5-Lens Multi-Source Angle Collision
-Read **3–5+ independent reports** and pick only the **1–2 strongest lenses** that fit:
-1. **Contradiction / Memory**
-2. **Follow the Money / Quiet Winner**
-3. **India Wallet / Security Hit**
-4. **Historical Mirror / Rulebook**
-5. **Headline vs. Receipt**
+## Step 3 — Pre-Pitch Research Check
+Read **3–5+ independent reports** and note:
+1. What exactly happened (checked dates)
+2. The main question the viewer will click for
+3. What earlier events led here
+4. One angle most people miss
+5. Whether a genuine India link exists (only include if real)
 
 ## Step 4 — 4-Point `TOPIC_GATE` Scorecard + Live Telemetry
 At `TOPIC_GATE`, display `backend`, `total_scanned`, `outlier_count`, `saturated_count`, and `news_radar` `verified_2source_clusters`. Every pitched topic MUST pass:
 1. **Ocean Status:** `BLUE_OCEAN` (`<= 18h`, `0` Hindi uploads) or verified `ANGLE_GAP_ONLY` (with exact post-upload trigger timestamp).
 2. **Shelf Life:** Viewers will still care in **48–72h+**.
-3. **Unfair Edge:** Best-fit narrative engine + angle hook (not repeating previous `engine_used`).
+3. **Viewer Question & Missed Angle:** Clear main click question + one angle most people miss.
 4. **2-Source Proof:** Verified URLs & publish dates from `2+` independent sources.

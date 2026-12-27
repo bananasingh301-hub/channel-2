@@ -11,6 +11,8 @@
 - **Downloaded Google Flow Images (`type: "image"`):** Paste `script_for_flow.txt` into Google Flow, download images in order, strip corner watermarks with **`tools/watermark_remover.py`**, and sequence them cleanly in `geo_blueprint.json`.
 - **Single Unified Theme (`default` / `ink`):** No multi-style image-generation toggles, no pasted character/cutout layers, no lip-sync sprites, and no 3-second `ai_loop` video clips.
 - **Separate Split Panels (`type: "split"`):** Place two downloaded images side-by-side in `left.plate` and `right.plate`.
+- **Visual Gags via `[HYPERFRAME:]` Only:** Any visual gag must use the existing `[HYPERFRAME:]` cue and stay strictly within its runtime-scaled cap.
+- **60s Shorts Cue-Type Cap:** In `~60s` Shorts, use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three).
 - **Real Playwright Article Screenshots (`<= 20.0s` Total Cap):** Capture real source webpages via `python engine/article_clip.py capture-url "<URL>" --highlight "<phrase>" --out projects/<slug>/articles/<id>.png` (`--portrait` on `9:16` Shorts). Fake text-only article boxes are hard-banned.
 - **Offline India-Sovereign Maps (`engine/map_engine.py`, `engine/india_map.py`):** Used **strictly** for routes or locations/geography (never generic filler). Uses `data/world_countries_ind_10m.geojson` (`style="ink"` default). Straight-by-default overland routes; curved `waypoints[]` / `curve: "arc"` only for sea lanes or landmass detours. Domestic `IND -> IND` routes never cross Pakistan.
 - **Diegetic Data Cards (`scene["cards"]` via `engine/motion_cards.py`):** `doc_card`, `price_tag`, `flip_counter`, `calendar_flip`, `calendar_grid`, `phone_ui`, `vs_split`, and `ink_markup` (anchored above subtitle rail).
@@ -23,7 +25,7 @@
 | :--- | :--- | :--- |
 | **Standard Cut** | **`<= 2.0s` (Mandatory)** | Clean cut, new camera move, or new image every `<= 2.0s`. |
 | **Active-Motion Hold** | **`2.0s – 4.0s` (Hard Cap)** | Allowed **ONLY** when animated via `camera.keys[]` (`zoom`/`pan`/`handheld`), `fx[]`, `cards[]`, `stat_card`, or `living_plate`. |
-| **Map / Article Hold** | **`<= 6.0s` (Hard Cap)** | Total combined `article` time **`<= 20.0s`** across the whole video (plus runtime-scaled caps in `GEMINI.md`). |
+| **Map / Article Hold** | **`<= 6.0s` (Hard Cap)** | Total combined `article` time **`<= 20.0s`** across the whole video (plus runtime-scaled caps in `GEMINI.md`; max 2 cue types in 60s Shorts). |
 | **Plate Reuse Cap** | **2× Short / 3× Long** | Counts normal scenes and `split.left/right.plate`; zero consecutive identical `(plate, camera_angle)`; max 1 plate-less `image` scene per episode (`>= 4` scenes). |
 
 ---
