@@ -6,7 +6,7 @@ Verifies:
   1. All required docs, schemas, QA plugin/agents, data, and engine files exist.
   2. Critical JSON configs parse cleanly.
   3. Zero legacy/removed pipeline leaks (cast_manager, chroma, merge_vo, cutouts, cameos, dslr/style1/style2/style3) in active docs/skills.
-  4. Canonical doc & code invariants (multi-POV/zero-melodrama, 2s/4s pacing, India sovereignty, Gear 4 audio guard, watermark_remover.py) never regress.
+  4. Canonical doc & code invariants (story/voice/zero-drama, Short max-2 cue cap, 2s/4s pacing, India sovereignty, casualty audio guard, watermark_remover.py) never regress.
   5. India map sovereignty verified mathematically via india_map.verify_india_sovereignty().
   6. Syntax-checks all Channel 2 *.py files and runs --help smoke checks on every CLI tool.
 """
@@ -96,12 +96,14 @@ REQUIRED_DOCS_SYMBOLS = {
     "GEMINI.md": [
         "world_countries_ind_10m.geojson", "strip_for_flow.py", "watermark_remover.py",
         "audio_library/", "asset-qc-director", "lint_script.py", "motion_cards.py",
-        "render_continuous.py", "Zero Cheap TV-News Melodrama - Multi-POV Substance Lock",
-        "Gate 6 multi-POV substance + zero-melodrama check",
+        "render_continuous.py", "Elio", "at most TWO", "Zero Anchor or Detective Drama",
+        "zero jokes",
     ],
     ".agents/skills/geo-video-producer/SKILL.md": [
-        "Zero Cheap TV-News Melodrama - Multi-POV Substance Lock",
-        "Gate 6 multi-POV substance + zero-melodrama check",
+        "Elio",
+        "at most TWO",
+        "Zero Anchor or Detective Drama",
+        "Zero Jokes in Casualty Stories",
         "watermark_remover.py",
     ],
     "visual_style.md": ["2.0s", "4.0s", "red_bar_slit", "top-right", "grain_tile.png", "watermark_remover.py", "HARD BAN"],
@@ -114,7 +116,10 @@ REQUIRED_CODE_SYMBOLS = {
     "engine/asset_qc.py": ["qc_plates.png", "_corner_watermark_suspicion"],
     "engine/render_geo.py": ["validate_blueprint", "_eval_camera", "_apply_transition", "_dispatch_fx", "render_completed", "blank_grid_images", "disabled in v2"],
     "tools/strip_for_flow.py": ["strip_script_for_flow", "HYPERFRAME", "ARTICLE", "MAP"],
-    "tools/lint_script.py": ["_strip_exempt_number_tokens", "_FISCAL_YEAR_RE", "_WEAPON_DESIGNATION_RE"],
+    "tools/lint_script.py": [
+        "_strip_exempt_number_tokens", "_FISCAL_YEAR_RE", "_WEAPON_DESIGNATION_RE",
+        "_extract_special_cue_kinds", "LABEL_ANNOUNCE_RE", "lint_script_warnings",
+    ],
     "engine/india_map.py": ["verify_india_sovereignty", "build_map_svg_bundle", "MUST_BE_INDIA", '"ink"'],
     ".agents/skills/geo-audio-designer/scripts/mix_audio.py": ["validate_gear4_sfx", "TARGET_TP = -1.5"],
 }

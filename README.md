@@ -4,7 +4,7 @@ Streamlined Hinglish geopolitics explainer toolkit featuring **Phase 1 script-fi
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
-- `voice_style.md` — Urban Indian Hinglish storytelling rules (single-pass `Elio`, zero cheap melodrama, multi-POV substance).
+- `voice_style.md` — Everyday spoken Indian Hinglish storytelling rules (single-pass natural conversational `Elio`, domino flow, zero anchor/detective drama, zero jokes in casualty stories).
 - `visual_style.md` — Streamlined visual & motion engine (`image` plates, `2s/4s` pacing, transitions, FX, India-POV maps).
 - `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `words.json`).
 - `motion_design/` — Shared CSS tokens (`tokens.css`), pre-baked `assets/grain_tile.png`, offline `assets/gsap-3.14.2.min.js`, local `.woff2` fonts, and `presets/themes/`.
@@ -40,7 +40,7 @@ Streamlined Hinglish geopolitics explainer toolkit featuring **Phase 1 script-fi
 4. **Phase 1.5 / Local Whisper → Align → Strict Word-Anchor → Subtitles:**
    ```powershell
    python tools\run_whisper.py projects\<slug>\voiceover.wav --glossary-file projects\<slug>\script.txt --out projects\<slug>\words_raw.json
-   python engine\animlib.py align-words projects\<slug>\words_raw.json projects\<slug>\script.txt --out projects\<slug>\words.json
+   python engine\animlib.py align-words projects\<slug>\words_raw.json projects\<slug>\script_tts.txt --out projects\<slug>\words.json
    python tools\anchor_words.py projects\<slug>\geo_blueprint.json projects\<slug>\words.json --out projects\<slug>\geo_blueprint_timed.json --strict
    python engine\build_subtitles.py projects\<slug>\words.json --blueprint projects\<slug>\geo_blueprint_timed.json --format B --out projects\<slug>\subtitles_seed.json
    ```

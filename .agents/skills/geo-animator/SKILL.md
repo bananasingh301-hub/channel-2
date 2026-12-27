@@ -12,7 +12,7 @@ Defer visual grammar and easing rules to `visual_style.md` and `docs/SCHEMAS.md`
    - Pass `asset-qc-director` (`ASSET_QC_VERDICT: APPROVED`) on `qc_plates.png` before rendering.
 2. **Timestamp Pipeline (VO → Whisper → Align → Strict Anchor → Subtitles):**
    - `python tools/run_whisper.py projects/<slug>/voiceover.wav --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json`
-   - `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script.txt --out projects/<slug>/words.json`
+   - `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`
    - `python tools/anchor_words.py projects/<slug>/geo_blueprint.json projects/<slug>/words.json --out projects/<slug>/geo_blueprint_timed.json --strict`
    - `python engine/build_subtitles.py projects/<slug>/words.json --blueprint projects/<slug>/geo_blueprint_timed.json --format B --out projects/<slug>/subtitles_seed.json`
 3. **HyperFrames Continuous Inserts (`motion_design/` + `render_continuous.py`):**

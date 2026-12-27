@@ -114,7 +114,7 @@ Supported templates (`TEMPLATES`): `red_bar_slit`, `orb_color_flood`, `portal_re
 
 ## 4. `projects/<slug>/audio_plan.json` (Master Audio Mix Plan)
 
-Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py` (hard-blocks comedy/meme SFX when `meta.gear == 4`):
+Consumed by `.agents/skills/geo-audio-designer/scripts/mix_audio.py` (hard-blocks comedy/meme SFX on serious or casualty/injury episodes when `meta.gear == 4` — legacy schema key kept for `mix_audio.py` compatibility):
 
 ```json
 {
