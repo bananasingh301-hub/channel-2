@@ -1,25 +1,25 @@
 ---
 name: geo-video-producer
-description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 45-58s Shorts) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), deep multi-POV research, zero cheap TV-news melodrama, runtime-scaled MAP/HYPERFRAME/ARTICLE caps, notes when Whisper timestamps run (Phase 1.5), and stops at SCRIPT_GATE with script_tts.txt and stripped script_for_flow.txt. Phase 1.5 generates single-pass Finn narration in Task Mode, runs/prepares Whisper timestamps, and uploads to Drive. Downloaded Google Flow images are cleaned with tools/watermark_remover.py and rendered/mixed locally — zero Gemini-web Phase 2 rendering, no cast/cutout pipeline, and no 3-second ai_loop videos.
+description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-12 min explainers and Companion 9:16 ~60s Shorts (55-60s / ~138-145 words @ Finn ~145 WPM)) in Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), deep multi-POV research, zero cheap TV-news melodrama, runtime-scaled MAP/HYPERFRAME/ARTICLE caps, notes when Whisper timestamps run (Phase 1.5), and stops at SCRIPT_GATE with script_tts.txt and stripped script_for_flow.txt. Phase 1.5 generates single-pass Finn narration in Task Mode, runs/prepares Whisper timestamps, and uploads to Drive. Downloaded Google Flow images are cleaned with tools/watermark_remover.py and rendered/mixed locally — zero Gemini-web Phase 2 rendering, no cast/cutout pipeline, and no 3-second ai_loop videos.
 ---
 # Geo Video Producer
 
-Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**, 5-12 min, and **Companion Short 9:16**, 45-58s) using `bananasingh301-hub/channel-2`.
+Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**, 5-12 min, and **Companion Short 9:16**, ~60s / 55-60s) using `bananasingh301-hub/channel-2`.
 
 **Single Source of Truth:** Defer all scripting, voice, storytelling, and rendering rules strictly to `GEMINI.md`, `voice_style.md`, `visual_style.md`, and `docs/SCHEMAS.md` in `bananasingh301-hub/channel-2`.
 
 ## Locked Channel 2 Defaults
 
-- **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (`108-120 WPM`: `~90-110` words = `45-58s` Short; `~500-600` words = 5 min; `~1,080-1,200` words = 10 min). Never stitch multi-voice chunks; never use coarse `Charon`.
+- **Language & Host Voice:** 100% urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational style, zero bookish Hindi) narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; `~700-725` words = 5 min @ `~145 WPM`; `~1,400-1,450` words = 10 min @ `~145 WPM`). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Zero Cheap TV-News Melodrama - Multi-POV Substance Lock (HARD RULE):** NEVER write sensational anchor filler (*"Beijing se lekar Washington tak halchal macha di"*, *"duniya hil gayi"*, *"sabke hosh ud gaye"*). Replace hype with **hard verified facts, historical backstories, multiple opposing points of view** (domestic/fiscal/taxpayer, security, adversary, US/ally, and India), and **concrete real-world impacts**.
 - **Strict Topic Freshness Rule (HARD BLOCKER):** Every topic pitched at `TOPIC_GATE` MUST be from **today or at most yesterday** (strictly `<= 1 day old` / within 24–36 hours). **NEVER** pitch stories from 2+ days ago unless explicitly requested by the user.
 - **Pro-India Editorial Framing:** Where contextually relevant and natural, highlight and praise India, Indian Armed Forces' bravery, readiness, and capability, and call out adversary propaganda or fake hype.
-- **Locked Narrative Structure (`voice_style.md`):** Write strictly in **Breathless Domino Flow (Style 1)** and **Crime-Scene Rewind (Style 5)**, closing with a **Plant & Payoff** callback. Never write flat news summaries, bio clutter, greetings, `"Imagine..."`, or meta-signposting (*"asli twist yeh hai"*).
+- **Locked Narrative Structure (`voice_style.md`):** Pick **1 best-fit narrative engine** per video, scale angle count to runtime, rotate `engine_used` via `covered_topics.md`, and write natural single-flow narration (no choppy staccato breaks). Never write flat news summaries, bio clutter, greetings, `"Imagine..."`, or meta-signposting (*"asli twist yeh hai"*).
 - **Audio-First Delivery:** Present generated audio narration directly without dumping full script text in chat unless explicitly asked.
 - **Preserved Visual Systems & Runtime-Scaled Caps (HARD RULE — Google Flow Images Carry ~85–90%+):**
-  - **10-Min Video (`~1,080–1,200` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**.
-  - **5-Min Video (`~500–600` words):** HyperFrames **`<= 15s`** (~28 words max) · Animated Maps **`<= 10s`** (~19 words max) · Playwright Articles **`<= 10s`** (~19 words max).
-  - **45–58s Short (`~90–110` words):** HyperFrames **`<= 5s`** (max 1 beat) · Animated Maps **`<= 5s`** (max 1 beat) · Playwright Articles **`<= 5s`** (max 1 beat).
+  - **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**.
+  - **5-Min Video (`~700–725` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max).
+  - **~60s Short (`55-60s`, `~138-145` words @ `~145 WPM`):** HyperFrames **`<= 5s`** (max 1 beat, `<= 12` words) · Animated Maps **`<= 5s`** (max 1 beat, `<= 12` words) · Playwright Articles **`<= 5s`** (max 1 beat, `<= 12` words).
 
 ## Phase 0: Load Live Repo (`bananasingh301-hub/channel-2` - Always First)
 
@@ -32,7 +32,7 @@ Whisper word-level timestamps are **not** generated in Phase 1 — they run imme
 1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — TODAY OR YESTERDAY ONLY):**
    - **Strict Freshness Gate:** Filter all radar candidates strictly to **today or yesterday** (`<= 1 day old` / `--max-age-h 36`). Reject anything 2+ days old.
    - Skip duplicates in `covered_topics.md`.
-   - Run 70/30 hybrid radar: poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`), score with `competitor_radar.py --input <out_dir>/yt_raw.json --max-age-h 36 --out <out_dir>/radar_today.json` (`>= 1.6x` outliers), and run `tools/news_radar.py`. Never fall back to evergreen memory topics.
+   - Run 80/20 Wire-First radar: run `tools/news_radar.py --max-age-h 18` first, then poll `channels_radar.json` via built-in YouTube search & video-details (**zero** YouTube Data API key, `.env`, or `yt-dlp`) and score with `competitor_radar.py --input <out_dir>/yt_raw.json --max-age-h 36 --mode short|long --out <out_dir>/radar_today.json` as the Saturation Gate. Never fall back to evergreen memory topics.
    - Apply 5-Lens Angle Collision across 3-5+ sources, enforce 2-Source Accuracy Gate, pass `fact-script-director.md` (`VERDICT: APPROVED`), and **HARD STOP at `TOPIC_GATE`**.
 
 2. **Mandatory Deep Web Research Pass (BEFORE Writing):**
@@ -48,13 +48,13 @@ Whisper word-level timestamps are **not** generated in Phase 1 — they run imme
      - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    - Pass `fact-script-director.md` (**including Gate 6 multi-POV substance + zero-melodrama check** -> `VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying it stays inside the runtime-scaled caps, word count, `108-120 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying it stays inside the runtime-scaled caps, word count, `~145 WPM` runtime range (confirming `55-60s` for Shorts), **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ## Phase 1.5: `Finn` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
 
 Once `SCRIPT_GATE` is approved, run Phase 1.5 in **Task Mode** inside the exact same chat:
 1. Synthesize clean single-pass **`Finn` (`hi-IN`, warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
-2. Generate word-level Whisper timestamps right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script.txt --out projects/<slug>/words.json`), or flag `words.json` for immediate local Whisper extraction upon Drive pull.
+2. Generate word-level Whisper timestamps right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`), or flag `words.json` for immediate local Whisper extraction upon Drive pull.
 3. Upload `voiceover.wav` (plus `words.json`/`words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and **STOP**. Never run Phase 2 rendering inside Gemini web.
 
 ## Local Assembly, Render & Audio Master (Runs Locally — Zero Gemini-Web Phase 2)

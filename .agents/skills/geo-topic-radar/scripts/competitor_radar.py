@@ -13,7 +13,7 @@ silent failures never trigger evergreen hallucinated topics.
 Usage rule (ethical & monetization safety):
   Use outlier videos ONLY as topic/angle/source-brief signals.
   NEVER paraphrase or clone another creator's script. Always verify independently from
-  2+ primary/credible sources and write an original English analysis from scratch.
+  2+ primary/credible sources and write an original Hinglish analysis from scratch.
 
 CLI:
   python .agents/skills/geo-topic-radar/scripts/competitor_radar.py --input projects/yt_raw.json --out projects/radar_today.json
@@ -41,11 +41,51 @@ STOPWORDS = {
 }
 
 
+GEO_SHORT_TOKENS = {"us", "uk", "un", "eu", "pm", "g7", "g20"}
+
+TOKEN_SYNONYMS = {
+    "pak": "pakistan",
+    "usa": "us",
+    "u.s.": "us",
+    "u.k.": "uk",
+    "u.n.": "un",
+    "tariffs": "tariff",
+    "sanctions": "sanction",
+    "bans": "ban",
+    "banned": "ban",
+    "strikes": "strike",
+    "attacks": "attack",
+    "missiles": "missile",
+    "drones": "drone",
+    "chinese": "china",
+    "iranian": "iran",
+    "russian": "russia",
+    "indian": "india",
+    "pakistani": "pakistan",
+}
+
+
+def _safe_float(val, default: float = 0.0) -> float:
+    if val is None or val == "":
+        return default
+    try:
+        return float(str(val).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return default
+
+
 def _tokens(text: str) -> set[str]:
-    return {
-        w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
-        if len(w) >= 3 and w not in STOPWORDS
-    }
+    norm = (text or "").lower()
+    norm = re.sub(r"\bu\.s\.a?\.?", "us", norm)
+    norm = re.sub(r"\bu\.k\.?", "uk", norm)
+    norm = re.sub(r"\bu\.n\.?", "un", norm)
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", norm):
+        if w in TOKEN_SYNONYMS:
+            out.add(TOKEN_SYNONYMS[w])
+        elif w in GEO_SHORT_TOKENS or (len(w) >= 3 and w not in STOPWORDS):
+            out.add(w)
+    return out
 
 
 def load_covered_topics(covered_path: Path = DEFAULT_COVERED) -> list[dict]:
@@ -57,9 +97,8 @@ def load_covered_topics(covered_path: Path = DEFAULT_COVERED) -> list[dict]:
         if not line or line.startswith("#") or line.startswith("<!--"):
             continue
         if "|" in line:
-            parts = [p.strip() for p in line.strip("- `").split("|")]
-            status = parts[1].upper() if len(parts) > 1 else ""
-            if status in ("PRODUCED", "IN_PROGRESS"):
+            parts = [p.strip() for p in line.strip("|- `").split("|")]
+            if len(parts) > 1 and parts[1].upper() in ("PRODUCED", "IN_PROGRESS"):
                 out.append({"raw": line, "tokens": _tokens(line)})
     return out
 
@@ -93,7 +132,10 @@ def _parse_upload_dt(entry: dict) -> dt.datetime | None:
             pass
     ud = str(entry.get("upload_date") or "").strip()
     if re.fullmatch(r"\d{8}", ud):
-        return dt.datetime.strptime(ud, "%Y%m%d").replace(tzinfo=dt.timezone.utc)
+        try:
+            return dt.datetime.strptime(ud, "%Y%m%d").replace(tzinfo=dt.timezone.utc)
+        except ValueError:
+            return None
     return None
 
 
@@ -104,6 +146,9 @@ def score_channel_entries(
     covered: list[dict],
     max_age_hours: float = 36.0,
     outlier_mult: float = 1.6,
+    saturation_vph_floor: float = 10000.0,
+    saturation_views_floor: float = 50000.0,
+    mode: str = "long",
 ) -> list[dict]:
     enriched = []
     for e in entries:
@@ -111,15 +156,15 @@ def score_channel_entries(
         vid_id = str(e.get("id") or e.get("videoId") or "").strip()
         if not title or not vid_id:
             continue
-        views = float(e.get("view_count") or e.get("viewCount") or 0)
+        views = _safe_float(e.get("view_count") or e.get("viewCount"), 0.0)
         pub = _parse_upload_dt(e)
         raw_age_h = (now - pub).total_seconds() / 3600.0 if pub else None
         is_future = raw_age_h is not None and raw_age_h < -2.0
         age_h = (max(0.5, raw_age_h) if not is_future else raw_age_h) if raw_age_h is not None else None
         vph = (views / age_h) if (age_h is not None and not is_future) else 0.0
-        dur_s = float(e.get("duration") or 0)
+        dur_s = _safe_float(e.get("duration"), 0.0)
         if not dur_s and e.get("durationMs"):
-            dur_s = float(e["durationMs"]) / 1000.0
+            dur_s = _safe_float(e.get("durationMs"), 0.0) / 1000.0
         enriched.append({
             "video_id": vid_id,
             "url": f"https://www.youtube.com/watch?v={vid_id}",
@@ -143,16 +188,26 @@ def score_channel_entries(
     for x in enriched:
         x["channel_median_vph"] = round(median_vph, 1)
         x["velocity_ratio"] = round(x["views_per_hour"] / median_vph, 2) if median_vph > 0 else 0.0
-        x["weighted_score"] = round(x["velocity_ratio"] * x["weight"] * (1.0 if x["duration_s"] >= 180 else 0.7), 2)
+        dur_mult = 1.0 if (mode == "short" or x["duration_s"] >= 180) else 0.7
+        x["weighted_score"] = round(x["velocity_ratio"] * x["weight"] * dur_mult, 2)
         covered_hit = is_already_covered(x["title"], covered)
         x["covered_match"] = covered_hit
         in_window = (x["age_hours"] is not None) and (-2.0 <= x["age_hours"] <= max_age_hours)
+        x["low_sample_baseline"] = len(vphs) < 3
         x["is_outlier"] = bool(in_window and not covered_hit and x["velocity_ratio"] >= outlier_mult)
+        x["is_saturated"] = bool(
+            in_window and (
+                x["views_per_hour"] >= saturation_vph_floor
+                or x["views"] >= saturation_views_floor
+                or (x["velocity_ratio"] >= outlier_mult and x["views"] >= 10000)
+            )
+        )
+        x["ocean_status"] = "RED_OCEAN" if x["is_saturated"] else "WATCH"
         results.append(x)
     return results
 
 
-def cluster_cross_channel_topics(items: list[dict], min_overlap: int = 3) -> list[dict]:
+def cluster_cross_channel_topics(items: list[dict], min_overlap: int = 3, outlier_mult: float = 1.6) -> list[dict]:
     """Group similar videos across multiple channels against fixed lead_title tokens (no chaining)."""
     clusters: list[dict] = []
     for item in sorted(items, key=lambda x: x["weighted_score"], reverse=True):
@@ -177,7 +232,7 @@ def cluster_cross_channel_topics(items: list[dict], min_overlap: int = 3) -> lis
             })
     out = []
     for cl in clusters:
-        if len(cl["channels"]) >= 2 or cl["max_ratio"] >= 1.5:
+        if len(cl["channels"]) >= 2 or cl["max_ratio"] >= outlier_mult:
             out.append({
                 "topic_headline": cl["lead_title"],
                 "channel_count": len(cl["channels"]),
@@ -196,13 +251,24 @@ def score_builtin_youtube_payload(
     covered: list[dict],
     now: dt.datetime | None = None,
     max_age_hours: float | None = None,
+    mode: str = "long",
 ) -> dict:
     """Score video entries gathered from built-in YouTube search & video-details tools."""
     now = now or dt.datetime.now(dt.timezone.utc)
     max_age_h = float(max_age_hours if max_age_hours is not None else cfg.get("max_age_hours", 36))
     outlier_mult = float(cfg.get("outlier_vph_multiplier", 1.6))
+    sat_vph_floor = float(cfg.get("saturation_vph_floor", 10000.0))
+    sat_views_floor = float(cfg.get("saturation_views_floor", 50000.0))
 
-    ch_map = {c.get("handle", "").lower(): c for c in cfg.get("channels", [])}
+    ch_map = {}
+    for c in cfg.get("channels", []):
+        h = (c.get("handle") or "").lower().strip()
+        n = (c.get("name") or "").lower().strip()
+        if h:
+            ch_map[h] = c
+            ch_map[h.lstrip("@")] = c
+        if n:
+            ch_map[n] = c
     grouped: dict[str, list[dict]] = {}
     if isinstance(raw_data, dict) and "channels" in raw_data and isinstance(raw_data["channels"], dict):
         for h, vids in raw_data["channels"].items():
@@ -216,20 +282,46 @@ def score_builtin_youtube_payload(
     all_items: list[dict] = []
     for h_key, entries in grouped.items():
         ch_cfg = ch_map.get(h_key) or {"name": h_key, "handle": h_key, "language": "en", "weight": 1.0}
-        scored = score_channel_entries(ch_cfg, entries, now, covered, max_age_hours=max_age_h, outlier_mult=outlier_mult)
+        scored = score_channel_entries(
+            ch_cfg,
+            entries,
+            now,
+            covered,
+            max_age_hours=max_age_h,
+            outlier_mult=outlier_mult,
+            saturation_vph_floor=sat_vph_floor,
+            saturation_views_floor=sat_views_floor,
+            mode=mode,
+        )
         all_items.extend(scored)
 
     all_items.sort(key=lambda x: (x["is_outlier"], x["weighted_score"], x["views_per_hour"]), reverse=True)
+    clusters = cluster_cross_channel_topics(all_items, outlier_mult=outlier_mult)
+    multi_ch_vids = {
+        vid
+        for cl in clusters
+        if cl["channel_count"] >= 2
+        for vid in cl["video_ids"]
+    }
+    for x in all_items:
+        in_window = (x["age_hours"] is not None) and (-2.0 <= x["age_hours"] <= max_age_h)
+        if in_window and x["video_id"] in multi_ch_vids:
+            x["is_saturated"] = True
+            x["ocean_status"] = "RED_OCEAN"
     outliers = [x for x in all_items if x["is_outlier"]]
-    clusters = cluster_cross_channel_topics(all_items)
+    saturated = [x for x in all_items if x["is_saturated"]]
 
     return {
         "generated_utc": now.isoformat(),
         "backend": "builtin_youtube",
+        "mode": mode,
         "max_age_hours": max_age_h,
         "outlier_vph_multiplier": outlier_mult,
+        "saturation_vph_floor": sat_vph_floor,
+        "saturation_views_floor": sat_views_floor,
         "total_scanned": len(all_items),
         "outlier_count": len(outliers),
+        "saturated_count": len(saturated),
         "errors": [],
         "top_clusters": clusters[:10],
         "outliers": outliers[:15],
@@ -245,13 +337,14 @@ def main() -> int:
     ap.add_argument("--config", default=str(DEFAULT_CONFIG), help="Path to channels_radar.json")
     ap.add_argument("--covered", default=str(DEFAULT_COVERED), help="Path to covered_topics.md")
     ap.add_argument("--max-age-h", type=float, default=None, help="Override max age window in hours")
+    ap.add_argument("--mode", choices=["long", "short"], default="long", help="Scoring mode (short removes <180s duration penalty)")
     ap.add_argument("--out", default=None, help="Output JSON report path")
     args = ap.parse_args()
 
     cfg = json.loads(Path(args.config).read_text(encoding="utf-8"))
     covered = load_covered_topics(Path(args.covered))
     raw_data = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    report = score_builtin_youtube_payload(raw_data, cfg, covered, max_age_hours=args.max_age_h)
+    report = score_builtin_youtube_payload(raw_data, cfg, covered, max_age_hours=args.max_age_h, mode=args.mode)
 
     payload = json.dumps(report, indent=2, ensure_ascii=False)
     if args.out:
@@ -260,7 +353,7 @@ def main() -> int:
         outp.write_text(payload, encoding="utf-8")
         print(
             f"Wrote radar report -> {outp} "
-            f"({report['total_scanned']} scanned, {report['outlier_count']} outliers, "
+            f"({report['total_scanned']} scanned, {report['outlier_count']} outliers, {report['saturated_count']} saturated, "
             f"{len(report['top_clusters'])} hot clusters, backend=builtin_youtube)"
         )
     else:

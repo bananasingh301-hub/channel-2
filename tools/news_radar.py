@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import html
 import email.utils
 import json
 import re
@@ -67,11 +68,31 @@ STOPWORDS = {
 }
 
 
+GEO_SHORT_TOKENS = {"us", "uk", "un", "eu", "pm", "g7", "g20"}
+TOKEN_SYNONYMS = {
+    "pak": "pakistan",
+    "usa": "us",
+    "tariffs": "tariff",
+    "sanctions": "sanction",
+    "bans": "ban",
+    "banned": "ban",
+    "strikes": "strike",
+    "attacks": "attack",
+}
+
+
 def _tokens(text: str) -> set[str]:
-    return {
-        w for w in re.findall(r"[a-z0-9]+", (text or "").lower())
-        if len(w) >= 3 and w not in STOPWORDS
-    }
+    norm = (text or "").lower()
+    norm = re.sub(r"\bu\.s\.a?\.?", "us", norm)
+    norm = re.sub(r"\bu\.k\.?", "uk", norm)
+    norm = re.sub(r"\bu\.n\.?", "un", norm)
+    out = set()
+    for w in re.findall(r"[a-z0-9]+", norm):
+        if w in TOKEN_SYNONYMS:
+            out.add(TOKEN_SYNONYMS[w])
+        elif w in GEO_SHORT_TOKENS or (len(w) >= 3 and w not in STOPWORDS):
+            out.add(w)
+    return out
 
 
 def _strip_ns(tag: str) -> str:
@@ -156,11 +177,17 @@ def parse_feed_xml(xml_bytes: bytes, source_name: str, tier: int = 1, source_typ
     return items
 
 
+_KW_PATTERNS = [
+    (re.compile(r"\b" + re.escape(kw.lower()) + r"\b"), wt)
+    for kw, wt in HIGH_IMPACT_KEYWORDS.items()
+]
+
+
 def score_story(item: dict) -> int:
     blob = f"{item.get('title', '')} {item.get('summary', '')}".lower()
     score = 0
-    for kw, wt in HIGH_IMPACT_KEYWORDS.items():
-        if kw in blob:
+    for pat, wt in _KW_PATTERNS:
+        if pat.search(blob):
             score += wt
     return score
 
@@ -181,7 +208,8 @@ def cluster_and_verify(items: list[dict], min_overlap: int = 3) -> list[dict]:
         for cl in clusters:
             if len(toks & cl["_lead_tokens"]) >= min_overlap:
                 cl["sources"].add(it["source"])
-                cl["ver_groups"].add(_verification_group(it))
+                if it.get("source_type") != "aggregator":
+                    cl["ver_groups"].add(_verification_group(it))
                 cl["types"].add(it.get("source_type", "news"))
                 cl["articles"].append(it)
                 cl["severity_score"] = max(cl["severity_score"], sc)
@@ -191,7 +219,7 @@ def cluster_and_verify(items: list[dict], min_overlap: int = 3) -> list[dict]:
             clusters.append({
                 "headline": it["title"],
                 "sources": {it["source"]},
-                "ver_groups": {_verification_group(it)},
+                "ver_groups": ({_verification_group(it)} if it.get("source_type") != "aggregator" else set()),
                 "types": {it.get("source_type", "news")},
                 "articles": [it],
                 "severity_score": sc,
@@ -226,7 +254,7 @@ def main() -> int:
     ap.add_argument("--verify", default=None, help="Filter stories matching a specific query")
     ap.add_argument("--out", default=None, help="Output JSON path")
     ap.add_argument("--limit", type=int, default=20, help="Top clusters to return")
-    ap.add_argument("--max-age-h", type=float, default=36.0, help="Max article age in hours (default: 36; pass 0 to disable)")
+    ap.add_argument("--max-age-h", type=float, default=18.0, help="Max article age in hours (default: 18; pass 0 to disable)")
     args = ap.parse_args()
 
     all_items: list[dict] = []
@@ -257,6 +285,16 @@ def main() -> int:
         q = _tokens(args.verify)
         all_items = [it for it in all_items if len(q & _tokens(it["title"] + " " + it["summary"])) >= max(1, min(2, len(q)))]
 
+    all_items.sort(
+        key=lambda it: (
+            int(it.get("tier", 9)),
+            1 if it.get("source_type") == "aggregator" else 0,
+            it.get("published_utc") or "",
+            it.get("source") or "",
+            it.get("title") or "",
+        ),
+        reverse=False,
+    )
     clusters = cluster_and_verify(all_items)
     report = {
         "generated_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
