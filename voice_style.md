@@ -8,10 +8,10 @@
 ## 1. Locked Voice & Pacing (100% Hinglish — Single-Pass `Finn`)
 
 - **Host Voice:** **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (never chop/stitch multi-beat emotional chunks; no `[VOICE:]` cameo switching; never use coarse `Charon`).
-- **Verified Pacing Range:** **`108–120 WPM`**
-  - **Companion Short (`45–58s`, `< 60s`):** `~90–110` spoken words
-  - **5-Min Explainer:** `~500–600` spoken words
-  - **10-Min Explainer:** `~1,080–1,200` spoken words
+- **Verified Pacing Range:** Real measured **`Finn` (`hi-IN`) canonical pace = `~145 WPM`** (`91` words = `37.71s`, applied across both Shorts and Long-Form)
+  - **Companion Short (`55–60s`, never under `40s`):** `~138–145` spoken words (measured `@ ~145 WPM`)
+  - **5-Min Explainer:** `~700–725` spoken words (measured `@ ~145 WPM`)
+  - **10-Min Explainer:** `~1,400–1,450` spoken words (measured `@ ~145 WPM`)
 - **Language Style:** Everyday urban Indian **Hinglish** (Career247 / Prashant Dhawan conversational flow) — **strictly zero bookish/textbook Hindi**.
 - **Tone Edge:** Calm, grounded, analytical — zero sensational TV-news hype, zero gloating, never punching down on ordinary people or victims.
 
@@ -25,7 +25,7 @@ Facts are ingredients, **not** a story — and cheap TV-news melodrama is NOT st
    - **NEVER** write empty dramatic anchor lines like *"aisa faisla liya jisne Beijing se lekar Washington tak halchal macha di"*, *"poori duniya hil gayi"*, *"sabke hosh ud gaye"*, *"abhutpoorva jhatka"*, or *"khalbhali mach gayi"*.
    - Replace every dramatic filler line with **concrete facts, historical backstory, multiple angles, different points of view, and real-world impacts**:
      - **Universal 1–2 Line Plain-Language Unpack Rule (ALWAYS ON):** Whenever ANY foreign currency figure (e.g., `yen`, `trillion yen`, `euro`), technical term, treaty/rule, military concept, geography/route, or strategic move appears that a common viewer might not immediately grasp, **immediately add 1 to 2 short spoken sentences** translating it into plain everyday Hinglish (including a `$` equivalent/scale for foreign currencies and what it actually means on the ground). Never assume prior jargon knowledge.
-     - **Explicit Four-Angle Signpost Before Angles:** Before breaking down the angles, explicitly state that there are **four angles** to the story, then introduce each one cleanly (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) — still keeping transitions clause-welded and grounded rather than mechanical listicle filler.
+     - **Explicit Four-Angle Signpost Before Angles:** Before breaking down the angles, explicitly scale angle count to runtime (`~60s` Short: 1 core + 1 counter-view + 1 impact; `5-min`: 2-3 woven; `10-min`: 3-4 distinct — number them only when the story splits into separate camps) (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) — still keeping transitions clause-welded and grounded rather than mechanical listicle filler.
      - **Exact Facts & Backstory:** Specific numbers, dates, treaties, weapon systems, company names, and the historical chain that caused today's move.
      - **Multiple Points of View (POV):** Always show the story from multiple sides — e.g., the country's own security logic, **domestic taxpayers/protesters/fiscal constraints**, the **adversary's official argument**, **US/ally pressure**, and **India's strategic & economic impact**.
      - **Tangible Impacts & Term Explanations:** Explain technical terms and strategic moves in plain common-man language (adding extra explanatory sentences whenever a concept is dense) plus what changes on the ground.

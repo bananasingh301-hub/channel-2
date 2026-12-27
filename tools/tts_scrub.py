@@ -68,6 +68,8 @@ ACRONYMS = {
     "EU": "E U",
     "UAE": "U A E",
     "PoK": "P O K",
+    "POK": "P O K",
+    "G7": "G 7",
     "IAF": "I A F",
     "CSIS": "C S I S",
     "PIB": "P I B",
@@ -91,22 +93,49 @@ def scrub_for_tts(text: str) -> str:
             prefix = m.group(1) + (" " if m.group(2) else "")
             line = line[m.end():]
 
-        # Currency + scale: $50B -> 50 billion dollars, ₹50B -> 50 billion rupees
+        # Currency + scale: $50B / $50 billion / $1,200M / €500 / £200M / ¥10B / ₹50 crore
         line = re.sub(
-            r"\$\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
+            r"\$\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(billion|million|thousand|trillion|crore|lakh)\b",
+            r"\1 \2 dollars",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(
+            r"\$\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([BMKT])\b",
             lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} dollars",
             line,
             flags=re.IGNORECASE,
         )
         line = re.sub(r"\$\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 dollars", line)
         line = re.sub(
-            r"€\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
-            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} euros",
+            r"€\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*(billion|million|thousand|trillion|crore|lakh)\b",
+            r"\1 \2 euros",
             line,
             flags=re.IGNORECASE,
         )
         line = re.sub(
-            r"₹\s*(\d+(?:\.\d+)?)\s*([BMKT])\b",
+            r"€\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([BMKT])\b",
+            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} euros",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(r"€\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 euros", line)
+        line = re.sub(
+            r"£\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([BMKT])\b",
+            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} pounds",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(r"£\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 pounds", line)
+        line = re.sub(
+            r"¥\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([BMKT])\b",
+            lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} yen",
+            line,
+            flags=re.IGNORECASE,
+        )
+        line = re.sub(r"¥\s*(\d+(?:,\d{3})*(?:\.\d+)?)", r"\1 yen", line)
+        line = re.sub(
+            r"₹\s*(\d+(?:,\d{3})*(?:\.\d+)?)\s*([BMKT])\b",
             lambda x: f"{x.group(1)} {SCALE_WORDS[x.group(2).upper()]} rupees",
             line,
             flags=re.IGNORECASE,
@@ -121,7 +150,9 @@ def scrub_for_tts(text: str) -> str:
         # Em/en dashes -> clean spoken comma pause
         line = line.replace("—", ", ").replace("–", ", ")
         line = line.replace("&", " and ")
-        line = line.replace("/", " slash ")
+        line = re.sub(r"\bkm/h\b", "kilometers per hour", line, flags=re.IGNORECASE)
+        line = re.sub(r"\band/or\b", "and or", line, flags=re.IGNORECASE)
+        line = re.sub(r"(?<=\w)/(?=\w)", " and ", line)
 
         # Gentle acronym spacing for better pronunciation
         for acr, spoken in ACRONYMS.items():

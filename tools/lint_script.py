@@ -10,7 +10,7 @@ Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   3. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
   4. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
-     at Finn's 108-120 WPM Hinglish pacing, and recommended unique plate count.
+     at Finn's 138-150 WPM (Finn ~145 WPM measured) Hinglish pacing, and recommended unique plate count.
 
 CLI:
   python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
@@ -19,12 +19,13 @@ from __future__ import annotations
 
 import argparse
 import re
+from urllib.parse import urlparse
 import sys
 from pathlib import Path
 
-WPM_MIN = 108.0
-WPM_MAX = 120.0
-WPM_MID = 114.0
+WPM_MIN = 138.0
+WPM_MAX = 150.0
+WPM_MID = 145.0
 
 _MONTH_RE = r"(?:Jan(?:uary|\.)?|Feb(?:ruary|\.)?|Mar(?:ch|\.)?|Apr(?:il|\.)?|May|Jun(?:e|\.)?|Jul(?:y|\.)?|Aug(?:ust|\.)?|Sep(?:t(?:ember|\.)?|\.)?|Oct(?:ober|\.)?|Nov(?:ember|\.)?|Dec(?:ember|\.)?)"
 _MONTH_ABBR_DOT_RE = re.compile(
@@ -68,7 +69,7 @@ NUM_TOKEN_RE = re.compile(
     rf"|\b\d{{1,2}}(?:st|nd|rd|th)?\s+{_MONTH_RE},?\s+(?:1[89]\d{{2}}|20\d{{2}})\b"
     r"|\b(?:1[89]\d{2}|20\d{2})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b"
     r"|\b(?:(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2])|(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01]))/(?:1[89]\d{2}|20\d{2})\b"
-    r"|[$€£¥₹]\s*\d[\d,.]*\s*[BMKTbmkt]?"
+    r"|[$€£¥₹]\s*\d[\d,.]*(?:\s*[BMKTbmkt]\b|\s+(?:billion|million|thousand|trillion|crore|lakh)\b)?"
     r"|\b\d[\d,.]*\s*(?:%|percent|billion|million|thousand|trillion|crore|lakh)\b"
     r"|\b(?:1[89]\d{2}|20\d{2})\b"
     r"|\b\d+(?:\.\d+)?\b)",
@@ -78,6 +79,16 @@ BANNED_OPENER_RE = re.compile(
     r"^\s*(?:hey\s+guys|hello\s+everyone|welcome\s+back|what'?s\s+up|namaskar\s+dosto|dosto\s+aaj|imagine\b)",
     re.IGNORECASE,
 )
+
+MELODRAMA_RE = re.compile(
+    r"\b(?:"
+    r"halchal(?:\s+macha)?|duniya\s+hil\s+gayi|sabke\s+hosh\s+ud\s+gaye|hosh\s+ud\s+gaye|"
+    r"khalbhali|bhuchal|beijing\s+se\s+(?:lekar\s+)?washington\s+tak"
+    r")\b",
+    re.IGNORECASE,
+)
+SPECIAL_TAG_RE = re.compile(r"^\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:", re.IGNORECASE)
+
 META_SIGNPOST_RE = re.compile(
     r"\b(?:asli\s+(?:twist|shock|trap|khatra)\s+yeh\b|the\s+real\s+(?:twist|shock|trap)\s+is\b)",
     re.IGNORECASE,
@@ -91,20 +102,33 @@ URL_RE = re.compile(r"""https?://[^\s)\]>"']+""", re.IGNORECASE)
 
 def _strip_balanced_brackets(line: str) -> str:
     out: list[str] = []
-    depth = 0
-    for ch in line:
-        if ch == "[":
-            depth += 1
-        elif ch == "]":
-            if depth > 0:
+    i = 0
+    n = len(line)
+    while i < n:
+        if line[i] != "[":
+            out.append(line[i])
+            i += 1
+            continue
+        depth = 0
+        end = -1
+        for j in range(i, n):
+            if line[j] == "[":
+                depth += 1
+            elif line[j] == "]":
                 depth -= 1
-        elif depth == 0:
-            out.append(ch)
+                if depth == 0:
+                    end = j
+                    break
+        if end == -1:
+            out.append(line[i])
+            i += 1
+        else:
+            i = end + 1
     return "".join(out)
 
 
 def estimate_runtime_stats(script_text: str, wpm: float | None = None) -> dict:
-    """Estimate spoken word count, runtime range (108-120 WPM Finn Hinglish), and plate budget."""
+    """Estimate spoken word count, runtime range (138-150 WPM (Finn ~145 WPM measured) Finn Hinglish), and plate budget."""
     words = 0
     for raw in (script_text or "").splitlines():
         s = raw.strip()
@@ -144,7 +168,11 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
     if not (script_text or "").strip():
         return ["Script is empty."]
 
-    if re.search(r"\[CLIP\s*:", script_text, re.IGNORECASE):
+    if any(
+        re.search(r"\[CLIP\s*:", ln, re.IGNORECASE)
+        for ln in script_text.splitlines()
+        if not ln.lstrip().startswith("#")
+    ):
         errs.append("Forbidden [CLIP:] cue found — Channel 2 bans official leader video/audio clips.")
 
     spoken_lines: list[tuple[int, str]] = []
@@ -172,7 +200,7 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
 
     for lineno, line in spoken_lines:
         norm_line = _MONTH_ABBR_DOT_RE.sub("\\1\x00", line)
-        sentences = [seg.replace("\x00", ".").strip() for seg in re.split(r"(?<=[.!?])\s+", norm_line) if seg.strip()]
+        sentences = [seg.replace("\x00", ".").strip() for seg in re.split(r"(?<=[.!?।])\s+", norm_line) if seg.strip()]
         for sent in sentences:
             nums = NUM_TOKEN_RE.findall(_strip_exempt_number_tokens(sent))
             if len(nums) >= 2:
@@ -181,9 +209,58 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
                     "Move extra breakdown onto visual cards and keep spoken voice to 1 headline number per breath."
                 )
 
+
+    # 5. Banned TV-news melodrama phrases
+    for lineno, line in spoken_lines:
+        m_mel = MELODRAMA_RE.search(line)
+        if m_mel:
+            errs.append(
+                f"Line {lineno}: Banned TV-news melodrama ('{m_mel.group(0)}') — replace hype with verified facts, backstory, or concrete impact."
+            )
+
+    # 6. Runtime-scaled special-visual word caps (at ~145 WPM)
+    total_spoken_words = sum(len(re.findall(r"\b[\w'-]+\b", l)) for _, l in spoken_lines)
+    if total_spoken_words <= 200:
+        cap_words = {"MAP": 12, "HYPERFRAME": 12, "ARTICLE": 12}
+    elif total_spoken_words <= 900:
+        cap_words = {"MAP": 24, "HYPERFRAME": 36, "ARTICLE": 24}
+    else:
+        cap_words = {"MAP": 48, "HYPERFRAME": 72, "ARTICLE": 48}
+    used_words = {"MAP": 0, "HYPERFRAME": 0, "ARTICLE": 0}
+    pending_kind = None
+    for raw in script_text.splitlines():
+        s = raw.strip()
+        if not s or s.startswith("#"):
+            continue
+        m_sp = SPECIAL_TAG_RE.match(s)
+        if m_sp:
+            rk = m_sp.group(1).upper()
+            pending_kind = "HYPERFRAME" if rk == "MOTION" else rk
+            cleaned_sp = _strip_balanced_brackets(s).strip()
+            if cleaned_sp:
+                used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", cleaned_sp))
+                pending_kind = None
+            continue
+        if pending_kind:
+            used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", _strip_balanced_brackets(s)))
+            pending_kind = None
+    for k, used in used_words.items():
+        if used > cap_words[k]:
+            errs.append(
+                f"Special-visual cap exceeded for {k}: {used} spoken words > {cap_words[k]}-word cap (runtime tier: {total_spoken_words} words)."
+            )
+
     if sources_text is not None:
         urls = list(dict.fromkeys(URL_RE.findall(sources_text)))
-        has_official = any(OFFICIAL_DOMAIN_RE.search(u) for u in urls)
+        def _is_official_url(url: str) -> bool:
+            host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+            if host in ("un.org", "imf.org", "worldbank.org", "wto.org"):
+                return True
+            if any(host.endswith("." + d) for d in ("un.org", "imf.org", "worldbank.org", "wto.org")):
+                return True
+            return bool(re.search(r"(?:^|\.)gov(?:\.[a-z]{2})?$", host) or re.search(r"(?:^|\.)nic\.in$", host))
+
+        has_official = any(_is_official_url(u) for u in urls)
         domains = set()
         for u in urls:
             m = re.match(r"https?://(?:www\.)?([^/]+)", u, re.IGNORECASE)
@@ -211,7 +288,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter (Hinglish / Finn)")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
-    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 108-120 WPM range)")
+    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 138-150 WPM (Finn ~145 WPM measured) range)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -238,7 +315,7 @@ def main() -> int:
     if args.wpm is not None:
         rt_str = f"~{_fmt_mmss(stats['estimated_runtime_s'])} @ {int(stats['wpm'])} WPM"
     else:
-        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 108-120 WPM"
+        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 138-150 WPM (Finn ~145 WPM measured)"
     print(
         f"SCRIPT LINT PASSED: 0 error(s) | {stats['spoken_words']} words ({rt_str}) | "
         f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."
