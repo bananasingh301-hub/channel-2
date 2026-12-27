@@ -1,5 +1,5 @@
 {
-  "description": "Channel 2 Geopolitics Competitor Velocity Radar watchlist. Used ONLY to detect proven high-velocity topics & angles (never to paraphrase/clone transcripts).",
+  "description": "Channel 2 Geopolitics Competitor Saturation Gate watchlist. Used primarily to detect SATURATED / already-covered topics (never to blindly copy yesterday's Hindi headlines).",
   "outlier_vph_multiplier": 1.6,
   "max_age_hours": 36,
   "channels": [
@@ -51,5 +51,9 @@
       "weight": 1.0,
       "notes": "Trade, sanctions, multipolarity & UN coverage"
     }
-  ]
+  ],
+  "role": "saturation_gate_not_topic_picker",
+  "blue_ocean_max_age_hours": 18,
+  "saturation_vph_floor": 10000,
+  "saturation_views_floor": 50000
 }

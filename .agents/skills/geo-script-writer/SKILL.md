@@ -1,23 +1,23 @@
 ---
 name: geo-script-writer
-description: Writes deeply researched, multi-angle, zero-melodrama Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, 108-120 WPM; both Format A 45-58s Shorts and Format C 5-12 min Long-Form locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) rich in verified facts, plain USD scale conversions, 1-2 line common-man explanations for any hard term/rule/topic, explicit four-angle framing, historical backstories, opposing viewpoints, and concrete impacts, with runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues and stripped script_for_flow.txt.
+description: Writes deeply researched, multi-angle, zero-melodrama Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, ~145 WPM real Finn pace; both Format A 55-60s (~138-145 words) Shorts and Format C 5-12 min Long-Form locked to Style 1 Breathless Domino Flow and Style 5 Crime-Scene Rewind) rich in verified facts, plain USD scale conversions, 1-2 line common-man explanations for any hard term/rule/topic, explicit four-angle framing, historical backstories, opposing viewpoints, and concrete impacts, with runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] cues and stripped script_for_flow.txt.
 ---
 # Geo Script Writer (Channel 2)
 
-**Single Source of Truth:** Follow `voice_style.md` for all voice, pacing (`108–120 WPM`), research depth, zero-melodrama, and storytelling rules, and `GEMINI.md` for production constraints.
+**Single Source of Truth:** Follow `voice_style.md` for all voice, pacing (`~145 WPM` measured `Finn`; Shorts `~138–145` words = `55–60s`), research depth, zero-melodrama, and storytelling rules, and `GEMINI.md` for production constraints.
 
 ## Locked Narrative & Substance Rules (Format A Shorts AND Format C Long-Form)
 - **Zero Cheap TV-News Melodrama (HARD BAN):** Never write sensational filler like *"aisa faisla liya jisne Beijing se lekar Washington tak halchal macha di"*, *"duniya hil gayi"*, or *"sabke hosh ud gaye"*.
 - **Universal 1–2 Line Unpack Rule (ALWAYS ON):** Whenever ANY topic, rule, treaty, military term, geographic shift, or foreign currency figure (like `yen`, `trillion yen`, or `euro`) is hard to understand, **immediately add 1 to 2 short spoken sentences** explaining what it means in plain everyday Hinglish (including a `$` equivalent/scale for foreign currencies).
-- **Four-Angle Framing:** Before breaking down the angles, explicitly state that there are **four angles** to the story, then introduce each one clearly (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) while keeping facts, backstories, and impacts intact.
+- **Runtime-Scaled Multi-POV Framing:** Before breaking down the angles, explicitly state that there are **four angles** to the story, then introduce each one clearly (*"Pehla angle..."*, *"Dusra angle..."*, *"Teesra angle..."*, *"Chautha angle..."*) while keeping facts, backstories, and impacts intact.
 - **Facts + Backstories + Multiple POVs + Concrete Impacts:** Every paragraph must earn its runtime with verified numbers, plain explanations of technical terms, historical backstory, competing points of view (domestic/taxpayer/fiscal, security, adversary, US/ally, and India), and tangible impacts.
 - **Locked Styles:** Use **Style 5 (Crime-Scene Rewind)** + **Style 1 (Breathless Domino Flow)** with a **Plant & Payoff** close on both Shorts and Long-Form.
 
 ## Runtime-Scaled Special-Visual Caps (HARD RULE)
 Keep **~85–90%+** of spoken words for Google Flow visuals. Scale `[HYPERFRAME:]`, `[MAP:]`, and `[ARTICLE:]` strictly to video length:
-- **10-Min Video (`~1,080–1,200` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**
-- **5-Min Video (`~500–600` words):** HyperFrames **`<= 15s`** (~28 words max) · Animated Maps **`<= 10s`** (~19 words max) · Playwright Articles **`<= 10s`** (~19 words max)
-- **45–58s Short (`~90–110` words):** HyperFrames **`<= 5s`** (max 1 beat) · Animated Maps **`<= 5s`** (max 1 beat) · Playwright Articles **`<= 5s`** (max 1 beat)
+- **10-Min Video (`~1,400–1,450` words):** HyperFrames **`<= 30s`** · Animated Maps **`<= 20s`** · Playwright Articles **`<= 20s`**
+- **5-Min Video (`~700–725` words):** HyperFrames **`<= 15s`** (~36 words max) · Animated Maps **`<= 10s`** (~24 words max) · Playwright Articles **`<= 10s`** (~24 words max)
+- **~60s Short (`55–60s`, `~138–145` words @ `~145 WPM`):** HyperFrames **`<= 5s`** (max 1 beat, `<= 12` words) · Animated Maps **`<= 5s`** (max 1 beat, `<= 12` words) · Playwright Articles **`<= 5s`** (max 1 beat, `<= 12` words)
 
 ## Mandatory 3-Step Research → Pure Story → Tagging Workflow
 1. **Deep Web Research Pass (BEFORE Writing a Single Line):**
@@ -26,9 +26,9 @@ Keep **~85–90%+** of spoken words for Google Flow visuals. Scale `[HYPERFRAME:
      - **Multiple competing POVs** (domestic/fiscal/taxpayer pushback, security rationale, adversary official response, US/ally pressure, India impact).
      - **At least 1 hidden structural mechanism or constraint** (debt/fiscal trap, treaty loophole, demographic math, supply-chain choke).
 2. **Pass 1 — Write Pure Story First (ZERO Visual Tags, ZERO Melodrama):**
-   - Draft the complete spoken Hinglish script with zero visual tags so the Style 5 + Style 1 domino flow stays unbroken, every hard term/rule/currency gets a 1–2 line plain-language explanation (with `$` equivalents), and the four angles are explicitly introduced.
+   - Draft the complete spoken Hinglish script with zero visual tags so the 1 best-fit narrative engine (rotated via covered_topics.md) domino flow stays unbroken, every hard term/rule/currency gets a 1–2 line plain-language explanation (with `$` equivalents), and the four angles are explicitly introduced.
    - Enforce max 1 number/date per spoken sentence (`tools/lint_script.py`).
 3. **Pass 2 — Insert Runtime-Scaled Tags, Lint & Strip for Flow:**
    - Place `[MAP: ...]`, `[HYPERFRAME: ...]`, or `[ARTICLE: ...]` on its own line immediately above the exact short spoken lines they cover, strictly inside the runtime-scaled caps above.
    - Run `tools/lint_script.py`, `tools/tts_scrub.py`, and `tools/strip_for_flow.py`.
-4. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show clean spoken narration (`script_tts.txt`), stripped `script_for_flow.txt`, reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps, word count, `108–120 WPM` runtime range, `sources.md`, and `pinned_comment.txt` — then **STOP**.
+4. **Present at `SCRIPT_GATE` (END OF PHASE 1):** Show clean spoken narration (`script_tts.txt`), stripped `script_for_flow.txt`, reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps, word count, `~145 WPM` runtime range (confirming `55–60s` for Shorts), `sources.md`, and `pinned_comment.txt` — then **STOP**.

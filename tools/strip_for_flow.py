@@ -66,8 +66,7 @@ def _parse_line_tags(line: str) -> tuple[list[tuple[str, str]], str]:
                 spoken_parts.append("[")
                 pos = open_idx + 1
                 continue
-            spoken_parts.append(line[open_idx:])
-            break
+            raise ValueError(f"Unclosed special cue tag in script: {line[open_idx:][:80]!r}")
         tag = line[open_idx : close_idx + 1]
         m_sp = SPECIAL_TAG_PREFIX_RE.match(tag)
         if m_sp:
@@ -124,6 +123,7 @@ def strip_script_for_flow(script_text: str) -> tuple[str, list[dict]]:
             for cue_kind, cue_text in line_cues:
                 special_entries.append({
                     "line": lineno,
+                    "cue_line": lineno,
                     "kind": cue_kind,
                     "cue": cue_text,
                     "spoken_line": spoken_clean,
