@@ -48,7 +48,7 @@ _NON_WEAPON_PREFIXES = (
 )
 _WEAPON_DESIGNATION_RE = re.compile(
     rf"\b(?!(?:{_NON_WEAPON_PREFIXES})\b)"
-    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak|Kh)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*"
+    r"(?:[A-Z]{1,4}|Su|MiG|Il|Tu|Ka|An|Yak|[Kk]h)-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,4}[A-Za-z0-9]*"
     r"(?:-(?!(?:1[89]\d{2}|20\d{2})\b)\d{1,3}[A-Za-z0-9]*)*\b"
 )
 
@@ -108,6 +108,38 @@ LISTICLE_ORDINAL_RE = re.compile(
 )
 
 SPECIAL_TAG_RE = re.compile(r"^\[(MAP|HYPERFRAME|MOTION|ARTICLE)\s*:", re.IGNORECASE)
+
+
+def _extract_special_cue_kinds(line: str) -> list[str]:
+    """Extract normalized special-visual cue kinds from balanced [...] tags anywhere in a line."""
+    kinds: list[str] = []
+    pos = 0
+    n = len(line)
+    while pos < n:
+        open_idx = line.find("[", pos)
+        if open_idx == -1:
+            break
+        depth = 0
+        close_idx = -1
+        for j in range(open_idx, n):
+            ch = line[j]
+            if ch == "[":
+                depth += 1
+            elif ch == "]":
+                depth -= 1
+                if depth == 0:
+                    close_idx = j
+                    break
+        if close_idx == -1:
+            pos = open_idx + 1
+            continue
+        tag = line[open_idx : close_idx + 1]
+        m_sp = SPECIAL_TAG_RE.match(tag)
+        if m_sp:
+            rk = m_sp.group(1).upper()
+            kinds.append("HYPERFRAME" if rk == "MOTION" else rk)
+        pos = close_idx + 1
+    return kinds
 
 META_SIGNPOST_RE = re.compile(
     r"\b(?:asli\s+(?:twist|shock|trap|khatra)\s+yeh\b|the\s+real\s+(?:twist|shock|trap)\s+is\b)",
@@ -279,24 +311,24 @@ def lint_script_text(script_text: str, sources_text: str | None = None) -> list[
         cap_words = {"MAP": 48, "HYPERFRAME": 72, "ARTICLE": 48}
     used_words = {"MAP": 0, "HYPERFRAME": 0, "ARTICLE": 0}
     used_types: set[str] = set()
-    pending_kind = None
+    pending_kinds: list[str] = []
     for raw in script_text.splitlines():
         s = raw.strip()
         if not s or s.startswith("#"):
             continue
-        m_sp = SPECIAL_TAG_RE.match(s)
-        if m_sp:
-            rk = m_sp.group(1).upper()
-            pending_kind = "HYPERFRAME" if rk == "MOTION" else rk
-            used_types.add(pending_kind)
-            cleaned_sp = _strip_balanced_brackets(s).strip()
-            if cleaned_sp:
-                used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", cleaned_sp))
-                pending_kind = None
+        line_kinds = _extract_special_cue_kinds(s)
+        for kind in line_kinds:
+            used_types.add(kind)
+        cleaned_sp = _strip_balanced_brackets(s).strip()
+        if not cleaned_sp:
+            if line_kinds:
+                pending_kinds.extend(line_kinds)
             continue
-        if pending_kind:
-            used_words[pending_kind] += len(re.findall(r"\b[\w'-]+\b", _strip_balanced_brackets(s)))
-            pending_kind = None
+        if pending_kinds or line_kinds:
+            w_cnt = len(re.findall(r"\b[\w'-]+\b", cleaned_sp))
+            for kind in dict.fromkeys([*pending_kinds, *line_kinds]):
+                used_words[kind] += w_cnt
+            pending_kinds.clear()
 
     if total_spoken_words <= 200 and len(used_types) > 2:
         errs.append(

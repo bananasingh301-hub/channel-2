@@ -818,6 +818,7 @@ class TestChannel2Pipeline(unittest.TestCase):
 
 
     def test_lint_script_new_channel2_rules(self):
+        import subprocess
         good_src = "- https://a.example/1\n- https://b.example/2\n"
 
         # 1) 60s Short using all 3 cue types fails; using 2 passes
@@ -835,30 +836,95 @@ class TestChannel2Pipeline(unittest.TestCase):
         )
         self.assertEqual(lint_script.lint_script_text(short_2, good_src), [])
 
-        # 2) Detective drama & announced fact/claim labels are blocked
-        errs_det = lint_script.lint_script_text("Aaiye suraag jodte hain aur dekhte hain kya hua.\n", good_src)
-        self.assertTrue(any("anchor/detective drama" in e for e in errs_det), errs_det)
+        # 1b) Inline [HOST], same-line multi-cue, mid-line, [MOTION:] alias, nested brackets, and unmatched '['
+        for label, bad_short in (
+            ("inline_host", "[HOST] [MAP: border] Line one.\n[HOST] [HYPERFRAME: gag] Line two.\n[HOST] [ARTICLE: Reuters] Line three.\n"),
+            ("same_line", "[MAP: border] [HYPERFRAME: gag] [ARTICLE: Reuters] Line one.\n"),
+            ("mid_line", "Line one [MAP: border] text.\nLine two [HYPERFRAME: gag] text.\nLine three [ARTICLE: Reuters] text.\n"),
+            ("motion_alias", "[MAP: border]\nLine one.\n[MOTION: gag]\nLine two.\n[ARTICLE: Reuters]\nLine three.\n"),
+            ("nested_bbox", "[MAP: bbox=[60,-5,135,45]] [HYPERFRAME: gag]\nLine one.\n[ARTICLE: Reuters]\nLine two.\n"),
+            ("after_unclosed", "[HOST] [unclosed [MAP: a] Line one.\n[HOST] [HYPERFRAME: b] Line two.\n[HOST] [ARTICLE: c] Line three.\n"),
+        ):
+            errs_s = lint_script.lint_script_text(bad_short, good_src)
+            self.assertTrue(any("at most 2" in e for e in errs_s), f"{label}: {errs_s}")
 
-        errs_lbl = lint_script.lint_script_text("Yeh confirmed fact hai aur baaki unverified claim hai.\n", good_src)
-        self.assertTrue(any("fact/claim label" in e for e in errs_lbl), errs_lbl)
+        # Outer balanced bracket hides fake inner cue tag
+        nested_safe = "[MAP: note=[ARTICLE: fake]]\nLine one.\n[HYPERFRAME: gag]\nLine two.\n"
+        self.assertEqual(lint_script.lint_script_text(nested_safe, good_src), [])
+
+        # 1c) Word caps on inline [HOST] cue, consecutive multi-kind cues, and dedup same-kind cues
+        errs_inline_cap = lint_script.lint_script_text("[HOST] [MAP: a] " + " ".join(["word"] * 15) + ".\n", good_src)
+        self.assertTrue(any("MAP" in e and "cap exceeded" in e for e in errs_inline_cap), errs_inline_cap)
+
+        errs_consec = lint_script.lint_script_text("[MAP: a]\n[HYPERFRAME: b]\n" + " ".join(["word"] * 13) + ".\n", good_src)
+        self.assertTrue(any("MAP" in e and "cap exceeded" in e for e in errs_consec), errs_consec)
+        self.assertTrue(any("HYPERFRAME" in e and "cap exceeded" in e for e in errs_consec), errs_consec)
+
+        same_kind_dedup = "[MAP: a]\n[MAP: b]\n" + " ".join(["word"] * 7) + ".\n"
+        self.assertEqual(lint_script.lint_script_text(same_kind_dedup, good_src), [])
+
+        # 1d) Exact 200 vs 201 spoken words boundary for 60s Short 3-cue cap
+        w200 = "[MAP: border]\nOne.\n[HYPERFRAME: gag]\nTwo.\n[ARTICLE: Reuters]\nThree.\n" + " ".join(["word"] * 197) + ".\n"
+        w201 = "[MAP: border]\nOne.\n[HYPERFRAME: gag]\nTwo.\n[ARTICLE: Reuters]\nThree.\n" + " ".join(["word"] * 198) + ".\n"
+        self.assertTrue(any("at most 2" in e for e in lint_script.lint_script_text(w200, good_src)))
+        self.assertEqual(lint_script.lint_script_text(w201, good_src), [])
+
+        # 2) All detective drama & announced fact/claim label variants are blocked
+        for drama_line in (
+            "Aaiye suraag jodte hain aur dekhte hain kya hua.\n",
+            "Chalo kadiyan jodte hain.\n",
+            "Aaj iska parda faash hoga.\n",
+            "Ab bada raaz khulega.\n",
+        ):
+            errs_det = lint_script.lint_script_text(drama_line, good_src)
+            self.assertTrue(any("anchor/detective drama" in e for e in errs_det), f"{drama_line}: {errs_det}")
+
+        for lbl_line in (
+            "Yeh confirmed fact hai.\n",
+            "Yeh unverified claim hai.\n",
+            "Unka yeh sirf ek claim hai.\n",
+        ):
+            errs_lbl = lint_script.lint_script_text(lbl_line, good_src)
+            self.assertTrue(any("fact/claim label" in e for e in errs_lbl), f"{lbl_line}: {errs_lbl}")
 
         # 3) "Sochiye..." is allowed (not blocked by opener ban)
-        self.assertEqual(
-            lint_script.lint_script_text("Sochiye aapke ghar ki bijli raat ko kat jaaye.\n", good_src),
-            [],
-        )
+        for s_line in (
+            "Sochiye aapke ghar ki bijli raat ko kat jaaye.\n",
+            "sochiye petrol double mehnga ho jaaye.\n",
+        ):
+            self.assertEqual(lint_script.lint_script_text(s_line, good_src), [])
 
-        # 4) Kh-101 weapon designation exempted
-        self.assertEqual(
-            lint_script.lint_script_text("20 November 2026 ko Kh-101 missile Poland mein giri.\n", good_src),
-            [],
-        )
+        # 4) Kh-* weapon designations exempted (case-insensitive Kh/kh), while extra numbers still fail
+        for kh_ok in (
+            "20 November 2026 ko Kh-101 missile Poland mein giri.\n",
+            "20 November 2026 ko Kh-47M2 Kinzhal launch hua.\n",
+            "20 November 2026 ko Kh-55 gira.\n",
+            "20 November 2026 ko kh-101 gira.\n",
+        ):
+            self.assertEqual(lint_script.lint_script_text(kh_ok, good_src), [], kh_ok)
+        errs_kh_extra = lint_script.lint_script_text("20 November 2026 ko Kh-101 ne 500 km udaan bhari.\n", good_src)
+        self.assertTrue(any("Anti-Fact-Dump" in e for e in errs_kh_extra), errs_kh_extra)
+        errs_kh_year = lint_script.lint_script_text("20 November 2026 ko Kh-2026 report aayi.\n", good_src)
+        self.assertTrue(any("Anti-Fact-Dump" in e for e in errs_kh_year), errs_kh_year)
 
-        # 5) "pehla, doosra, teesra" is a WARNING, not a blocking error
+        # 5) "pehla, doosra, teesra" is a WARNING, not a blocking error (including CLI exit 0)
         listicle_script = "Pehla mudda yeh hai. Doosra mudda woh hai. Teesra mudda aage aata hai.\n"
         self.assertEqual(lint_script.lint_script_text(listicle_script, good_src), [])
         warns = lint_script.lint_script_warnings(listicle_script)
         self.assertTrue(any("Listicle numbering warning" in w for w in warns), warns)
+
+        two_ord = "Pehla mudda yeh hai. Doosra mudda woh hai.\n"
+        self.assertTrue(any("Listicle numbering warning" in w for w in lint_script.lint_script_warnings(two_ord)))
+        self.assertEqual(lint_script.lint_script_warnings("Pehla mudda. Pehla mudda phir se.\n"), [])
+        self.assertEqual(lint_script.lint_script_warnings("[MAP: pehla doosra teesra]\nNormal line.\n"), [])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sp = Path(tmp) / "listicle.txt"
+            sp.write_text(listicle_script, encoding="utf-8")
+            res = subprocess.run([sys.executable, str(ROOT / "tools" / "lint_script.py"), str(sp)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertIn("1 warning(s)", res.stdout)
+            self.assertIn("Listicle numbering warning", res.stdout)
 
 if __name__ == "__main__":
     unittest.main()
