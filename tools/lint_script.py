@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2 (Hinglish / Finn).
+lint_script.py - Programmatic Script & Sources Quality Gate for Channel 2 (Hinglish / Elio).
 
 Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   1. Anti-Fact-Dump Rule: max 1 number/date per spoken sentence (rejects wire-ticker cramming).
@@ -15,7 +15,7 @@ Enforces Channel 2's hard voice_style.md & GEMINI.md rules before SCRIPT_GATE:
   5. 2-Source Accuracy Gate: when --sources is provided, requires >= 2 independent https:// URLs
      (or >= 1 primary official government/UN/agency URL).
   6. Runtime & Plate Budget Estimator: computes spoken word count, estimated runtime range
-     at Finn's 138-150 WPM (Finn ~145 WPM measured) Hinglish pacing, and recommended unique plate count.
+     at Elio's 138-150 WPM (Elio ~145 WPM measured) Hinglish pacing, and recommended unique plate count.
 
 CLI:
   python tools/lint_script.py projects/<slug>/script.txt --sources projects/<slug>/sources.md
@@ -180,7 +180,7 @@ def _strip_balanced_brackets(line: str) -> str:
 
 
 def estimate_runtime_stats(script_text: str, wpm: float | None = None) -> dict:
-    """Estimate spoken word count, runtime range (138-150 WPM (Finn ~145 WPM measured) Finn Hinglish), and plate budget."""
+    """Estimate spoken word count, runtime range (138-150 WPM (Elio ~145 WPM measured) Elio Hinglish), and plate budget."""
     words = 0
     for raw in (script_text or "").splitlines():
         s = raw.strip()
@@ -377,10 +377,10 @@ def _fmt_mmss(sec: float) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter (Hinglish / Finn)")
+    ap = argparse.ArgumentParser(description="Channel 2 Programmatic Script & Sources Linter (Hinglish / Elio)")
     ap.add_argument("script", help="Path to projects/<slug>/script.txt")
     ap.add_argument("--sources", default=None, help="Optional path to projects/<slug>/sources.md for 2-source check")
-    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 138-150 WPM (Finn ~145 WPM measured) range)")
+    ap.add_argument("--wpm", type=float, default=None, help="Optional single WPM override (default reports 138-150 WPM (Elio ~145 WPM measured) range)")
     args = ap.parse_args()
 
     script_p = Path(args.script)
@@ -412,7 +412,7 @@ def main() -> int:
     if args.wpm is not None:
         rt_str = f"~{_fmt_mmss(stats['estimated_runtime_s'])} @ {int(stats['wpm'])} WPM"
     else:
-        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 138-150 WPM (Finn ~145 WPM measured)"
+        rt_str = f"~{_fmt_mmss(stats['estimated_runtime_fast_s'])}-{_fmt_mmss(stats['estimated_runtime_slow_s'])} @ 138-150 WPM (Elio ~145 WPM measured)"
     print(
         f"SCRIPT LINT PASSED: 0 error(s) | {len(warnings)} warning(s) | {stats['spoken_words']} words ({rt_str}) | "
         f"Suggested unique plates: {stats['suggested_plates_min']}-{stats['suggested_plates_target']}."

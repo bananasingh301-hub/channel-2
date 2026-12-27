@@ -52,7 +52,7 @@
 - **Voice Tells the Story, Screen Shows the Spreadsheet:** Max 1 number/date per spoken sentence; visual cards/receipts carry the multi-stat breakdown.
 - **Card Anchor Rule:** Anchor `stat_card` strictly **`top-right`** or **`bottom-right`** above the subtitle safe zone (never center).
 - **HARD BAN:** Zero 3-second `ai_loop` videos, zero real-world news/official leader video/audio clips (`type: "clip"` disabled), zero lower-third source credits, zero deepfake speech, and zero cutout/sprite overlays.
-- **Subtitle Safe Zone:** Keep HUDs/cards above `y = 0.80` (`16:9`) and `y = 0.68` (`9:16`). Single-pass `Finn` subtitles sit at `y = 0.88` (`16:9`) / `y = 0.76` (`9:16`) — bold white with thick dark stroke and **`#FFD166` active spoken word**.
+- **Subtitle Safe Zone:** Keep HUDs/cards above `y = 0.80` (`16:9`) and `y = 0.68` (`9:16`). Single-pass `Elio` subtitles sit at `y = 0.88` (`16:9`) / `y = 0.76` (`9:16`) — bold white with thick dark stroke and **`#FFD166` active spoken word**.
 
 ---
 

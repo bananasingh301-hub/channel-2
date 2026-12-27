@@ -2,7 +2,7 @@
 """
 strip_for_flow.py - Generate a visuals-only script (script_for_flow.txt) for Google Flow.
 
-Reads a master Channel 2 script.txt (which keeps 100% of spoken narration for Finn TTS)
+Reads a master Channel 2 script.txt (which keeps 100% of spoken narration for Elio TTS)
 and removes every spoken line covered by:
   - [MAP: ...]         (animated India-sovereign maps via india_map.py / map_engine.py)
   - [HYPERFRAME: ...]  (HyperFrames motion graphics / motion_cards / render_continuous.py)

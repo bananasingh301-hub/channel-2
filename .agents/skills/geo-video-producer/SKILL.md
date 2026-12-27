@@ -1,6 +1,6 @@
 ---
 name: geo-video-producer
-description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-min 600-725 words & Companion 9:16 ~60s Shorts ~138-145 words @ Finn ~145 WPM, zero forced padding) in everyday spoken Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), writes the story first using only Story & Voice rules, applies runtime-scaled MAP/HYPERFRAME/ARTICLE caps (visual gags via HYPERFRAME; max 2 cue types in Shorts) in Pass 2, notes Whisper in Phase 1.5, and stops at SCRIPT_GATE. Phase 1.5 generates single-pass Finn narration, Whisper timestamps, and uploads to Drive. Zero Gemini-web Phase 2 rendering.
+description: Streamlined script-first producer for Channel 2 Geopolitics Explainer videos (Main 16:9 5-min 600-725 words & Companion 9:16 ~60s Shorts ~138-145 words @ Elio ~145 WPM, zero forced padding) in everyday spoken Indian Hinglish using bananasingh301-hub/channel-2 and Google Drive (Channel2_Pipeline/). Phase 1 enforces strict today-or-yesterday topic freshness (<= 36h), writes the story first using only Story & Voice rules, applies runtime-scaled MAP/HYPERFRAME/ARTICLE caps (visual gags via HYPERFRAME; max 2 cue types in Shorts) in Pass 2, notes Whisper in Phase 1.5, and stops at SCRIPT_GATE. Phase 1.5 generates single-pass Elio narration, Whisper timestamps, and uploads to Drive. Zero Gemini-web Phase 2 rendering.
 ---
 # Geo Video Producer
 
@@ -10,7 +10,7 @@ Streamlined orchestrator for **Channel 2 Geopolitics Explainers** (**Main 16:9**
 
 ## Locked Channel 2 Defaults
 
-- **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; **`600-725` words** = 5 min; `~1,400-1,450` words = 10 min; **never pad if the story is complete**). Never stitch multi-voice chunks; never use coarse `Charon`.
+- **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (measured **`~145 WPM`**: `~138-145` words = **`55-60s` Short, never under `40s`**; **`600-725` words** = 5 min; `~1,400-1,450` words = 10 min; **never pad if the story is complete**). Never stitch multi-voice chunks; never use coarse `Charon`.
 - **Strict Topic Freshness Rule (HARD BLOCKER):** Every topic pitched at `TOPIC_GATE` MUST be from **today or at most yesterday** (strictly `<= 1 day old` / within 24–36 hours). **NEVER** pitch stories from 2+ days ago unless explicitly requested by the user.
 - **Story & Voice Rules (`voice_style.md`):**
   1. Pre-writing brief: what happened, viewer's question, what led here, what each side says/wants/fears, one angle most people miss.
@@ -34,7 +34,7 @@ Shallow-clone or fetch `main` of `bananasingh301-hub/channel-2` first and read `
 
 ## Phase 1: Topic Radar → Deep Research → Dual Script (Stops Strictly at `SCRIPT_GATE`)
 
-Whisper word-level timestamps are **not** generated in Phase 1 — they run immediately after `Finn` narration is synthesized in **Phase 1.5** (never in a removed Gemini Phase 2).
+Whisper word-level timestamps are **not** generated in Phase 1 — they run immediately after `Elio` narration is synthesized in **Phase 1.5** (never in a removed Gemini Phase 2).
 
 1. **Topic Discovery & `TOPIC_GATE` (HARD STOP — TODAY OR YESTERDAY ONLY):**
    - **Strict Freshness Gate:** Filter all radar candidates strictly to **today or yesterday** (`<= 1 day old` / `--max-age-h 36`). Reject anything 2+ days old.
@@ -52,12 +52,12 @@ Whisper word-level timestamps are **not** generated in Phase 1 — they run imme
      - `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      - `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    - Pass `fact-script-director.md` (`VERDICT: APPROVED`).
-   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying caps, word count, `~145 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   - **HARD STOP (`SCRIPT_GATE`):** Present the full spoken script (`script_tts.txt`), the stripped `script_for_flow.txt` (ready to paste into Google Flow), the reserved map/hyperframe/article breakdown verifying caps, word count, `~145 WPM` runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Elio` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
-## Phase 1.5: `Finn` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
+## Phase 1.5: `Elio` Narration → Drive Upload → Whisper Timestamps (End of Gemini Web)
 
 Once `SCRIPT_GATE` is approved, run Phase 1.5 in **Task Mode** inside the exact same chat:
-1. Synthesize clean single-pass **`Finn` (`hi-IN`, warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
+1. Synthesize clean single-pass **`Elio` (`hi-IN`, warm & soothing)** narration (`voiceover.wav`) from `script_tts.txt`.
 2. Generate word-level Whisper timestamps right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`), or flag `words.json` for immediate local Whisper extraction upon Drive pull.
 3. Upload `voiceover.wav` (plus `words.json`/`words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and **STOP**. Never run Phase 2 rendering inside Gemini web.
 

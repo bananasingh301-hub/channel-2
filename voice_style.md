@@ -5,10 +5,10 @@
 
 ---
 
-## 1. Locked Voice & Pacing (100% Hinglish — Single-Pass `Finn`)
+## 1. Locked Voice & Pacing (100% Hinglish — Single-Pass `Elio`)
 
-- **Host Voice:** **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (never chop/stitch multi-beat emotional chunks; no `[VOICE:]` cameo switching; never use coarse `Charon`).
-- **Verified Pacing Range:** Real measured **`Finn` (`hi-IN`) canonical pace = `~145 WPM`** (`91` words = `37.71s`):
+- **Host Voice:** **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (never chop/stitch multi-beat emotional chunks; no `[VOICE:]` cameo switching; never use coarse `Charon`).
+- **Verified Pacing Range:** Real measured **`Elio` (`hi-IN`) canonical pace = `~145 WPM`** (`91` words = `37.71s`):
   - **Companion Short (`55–60s`, never under `40s`):** `~138–145` spoken words
   - **5-Min Explainer:** **`600–725` spoken words**
   - **10-Min Explainer:** `~1,400–1,450` spoken words

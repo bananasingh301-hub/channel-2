@@ -1,10 +1,10 @@
 ---
 name: geo-script-writer
-description: Writes deeply researched, domino-flow, everyday Indian Hinglish geopolitics scripts (Finn voice, hi-IN, single-pass, ~145 WPM; 60s Shorts ~138-145 words, 5-min 600-725 words, 10-min ~1,400-1,450 words, zero forced padding). Writes Pass 1 using only Story & Voice rules, then adds runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] tags (max 2 cue types in Shorts; visual gags via HYPERFRAME), linting, and stripped script_for_flow.txt in Pass 2.
+description: Writes deeply researched, domino-flow, everyday Indian Hinglish geopolitics scripts (Elio voice, hi-IN, single-pass, ~145 WPM; 60s Shorts ~138-145 words, 5-min 600-725 words, 10-min ~1,400-1,450 words, zero forced padding). Writes Pass 1 using only Story & Voice rules, then adds runtime-scaled [MAP:], [HYPERFRAME:], and [ARTICLE:] tags (max 2 cue types in Shorts; visual gags via HYPERFRAME), linting, and stripped script_for_flow.txt in Pass 2.
 ---
 # Geo Script Writer (Channel 2)
 
-**Single Source of Truth:** Follow `voice_style.md` for all Story & Voice rules, pacing (`~145 WPM` measured `Finn`; Shorts `~138–145` words = `55–60s`; 5-min `600–725` words; never pad if complete), and `GEMINI.md` for production constraints.
+**Single Source of Truth:** Follow `voice_style.md` for all Story & Voice rules, pacing (`~145 WPM` measured `Elio`; Shorts `~138–145` words = `55–60s`; 5-min `600–725` words; never pad if complete), and `GEMINI.md` for production constraints.
 
 ## Locked Story & Voice Rules (Pass 1 Uses ONLY These Rules)
 - **Pre-Writing Brief:** Before writing, note what happened, the viewer's question, what led here, what each side says/wants/fears, and one angle most people miss.

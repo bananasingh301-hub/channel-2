@@ -15,7 +15,7 @@ Audit every Phase 1 topic pitch and `script.txt` + `sources.md` against `GEMINI.
    - Flowing everyday spoken Hinglish — **REJECT** news-bulletin Hindi (*"suraksha ki chinta"*, *"naagrik"*, *"nirnay"*) where everyday Hindi (*"darr"*, *"aam log"*, *"faisla"*) and common English words belong.
    - Hard terms, unfamiliar places, and big amounts are explained simply.
    - Humour only if natural, at most 2–3 times, never about people getting hurt. **HARD REJECT any joke in stories involving deaths or injuries.**
-4. **ZERO_CLIP_ZERO_DEEPFAKE:** **HARD REJECT** any `[CLIP:]` cue, official leader video/audio clip, lower-third source credit bar, deepfake AI leader speech, or stitched multi-voice chunks (single-pass `Finn` `hi-IN` only).
+4. **ZERO_CLIP_ZERO_DEEPFAKE:** **HARD REJECT** any `[CLIP:]` cue, official leader video/audio clip, lower-third source credit bar, deepfake AI leader speech, or stitched multi-voice chunks (single-pass `Elio` `hi-IN` only).
 5. **ANTI_FACT_DUMP_AND_VISUAL_CAPS:**
    - Max 1 number/date per spoken sentence (extra stats belong on visual cards; must pass One-Listen Test).
    - Must pass `tools/lint_script.py --sources` with `0 error(s)`.

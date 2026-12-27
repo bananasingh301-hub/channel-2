@@ -7,8 +7,8 @@
 Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s / 55–60s) geopolitics explainers in urban Indian **Hinglish** (`hi-IN`).
 
 * **Streamlined End-to-End Flow:**
-  1. **Phase 1 — Research & Dual Script (`SCRIPT_GATE`):** Wire-first topic radar (`BLUE_OCEAN <= 18h`, `ANGLE_GAP_ONLY <= 36h`), deep web research, pre-writing story brief, 2-pass Hinglish script (**Pass 1: write the story first using ONLY Story & Voice rules; Pass 2: add visual tags, lint, scrub, and generate files afterwards**), lint (`tools/lint_script.py` — weapon designations like `S-400`/`F-35`/`Kh-101`/`J-10CE` and fiscal years like `2024-25` are exempted from Anti-Fact-Dump number counting), scrub for TTS (`tools/tts_scrub.py`), and strip `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` lines (`tools/strip_for_flow.py` → `script_for_flow.txt`). **Phase 1 explicitly notes when Whisper timestamps run: immediately after `Finn` narration is generated in Phase 1.5** (never in a removed Gemini Phase 2).
-  2. **Phase 1.5 — `Finn` Narration, Drive Upload & Whisper Timestamps (Gemini Task Mode):** After `SCRIPT_GATE` approval, run Task Mode in the same chat to synthesize single-pass **`Finn` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`, run Whisper word alignment (`tools/run_whisper.py` → `engine/animlib.py align-words` → `words.json`, or pass `voiceover.wav` to local runner to generate `words.json` immediately after pull), and upload `voiceover.wav` (+ `words.json` & script artifacts) to Google Drive **`Channel2_Pipeline/projects/<slug>/`**. Gemini web stops after Phase 1.5 — **no Gemini-web Phase 2**.
+  1. **Phase 1 — Research & Dual Script (`SCRIPT_GATE`):** Wire-first topic radar (`BLUE_OCEAN <= 18h`, `ANGLE_GAP_ONLY <= 36h`), deep web research, pre-writing story brief, 2-pass Hinglish script (**Pass 1: write the story first using ONLY Story & Voice rules; Pass 2: add visual tags, lint, scrub, and generate files afterwards**), lint (`tools/lint_script.py` — weapon designations like `S-400`/`F-35`/`Kh-101`/`J-10CE` and fiscal years like `2024-25` are exempted from Anti-Fact-Dump number counting), scrub for TTS (`tools/tts_scrub.py`), and strip `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` lines (`tools/strip_for_flow.py` → `script_for_flow.txt`). **Phase 1 explicitly notes when Whisper timestamps run: immediately after `Elio` narration is generated in Phase 1.5** (never in a removed Gemini Phase 2).
+  2. **Phase 1.5 — `Elio` Narration, Drive Upload & Whisper Timestamps (Gemini Task Mode):** After `SCRIPT_GATE` approval, run Task Mode in the same chat to synthesize single-pass **`Elio` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`, run Whisper word alignment (`tools/run_whisper.py` → `engine/animlib.py align-words` → `words.json`, or pass `voiceover.wav` to local runner to generate `words.json` immediately after pull), and upload `voiceover.wav` (+ `words.json` & script artifacts) to Google Drive **`Channel2_Pipeline/projects/<slug>/`**. Gemini web stops after Phase 1.5 — **no Gemini-web Phase 2**.
   3. **Google Flow Images:** Paste `script_for_flow.txt` into Google Flow and download the generated images locally (zero `prompts.json`, zero `geo-designer`, zero `geo-shot-list-gatekeeper`, zero image-gen style switching).
   4. **Local Clean, Render & Master:** Pull `voiceover.wav` (and `words.json`) from Drive, remove corner watermarks via **`tools/watermark_remover.py`**, verify plates via `engine/asset_qc.py` (`qc_plates.png`), run/verify Whisper alignment (`tools/run_whisper.py` → `engine/animlib.py align-words` → `words.json`) + `tools/anchor_words.py --strict` → `engine/build_subtitles.py`, and render/mix locally (`engine/render_geo.py`, `engine/render_continuous.py`, `engine/india_map.py`, `engine/map_engine.py`, `engine/article_clip.py`, `mix_audio.py`).
 * **Preserved Core Visual Systems:**
@@ -23,14 +23,14 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s
   * **~60s Short (`55–60s`, `~138–145` words @ `~145 WPM`):** Use **at most TWO** of `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` (never all three). Each used cue: **`<= 5s`** (max 1 beat, `<= 12` words).
   * Never blow a 10-minute special-visual budget inside a 5-minute video.
 * **Dual Script Output for Google Flow (`tools/strip_for_flow.py`):**
-  * `script.txt` / `script_tts.txt` keeps **100% of spoken lines** for `Finn` TTS narration, with `[MAP: ...]`, `[HYPERFRAME: ...]`, and `[ARTICLE: ...]` tags marking the exact lines covered by maps, motion graphics, and articles.
+  * `script.txt` / `script_tts.txt` keeps **100% of spoken lines** for `Elio` TTS narration, with `[MAP: ...]`, `[HYPERFRAME: ...]`, and `[ARTICLE: ...]` tags marking the exact lines covered by maps, motion graphics, and articles.
   * **`script_for_flow.txt`** removes those `[MAP:]`, `[HYPERFRAME:]`, and `[ARTICLE:]` lines so the user can paste **only the lines that need Google Flow images** directly into Google Flow.
 
 ---
 
 ## 2. Locked Defaults (Story, Voice & Pacing)
 
-* **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Finn`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (real measured `Finn` pace **`~145 WPM`**):
+* **Language & Host Voice:** Everyday spoken urban Indian **Hinglish** in flowing sentences — **never** news-bulletin Hindi (*"darr"* not *"suraksha ki chinta"*, *"aam log"* not *"naagrik"*; keep common English words) — narrated by **`Elio`** (`hi-IN`, warm & soothing) in **clean single-pass TTS ONLY** (real measured `Elio` pace **`~145 WPM`**):
   * **Companion Short (`55–60s`, never under `40s`):** `~138–145` spoken words
   * **5-Min Explainer:** **`600–725` spoken words** (word count must **not** force padding — if the story is complete, don't add lines)
   * **10-Min Explainer:** `~1,400–1,450` spoken words (never pad if complete)
@@ -88,13 +88,13 @@ Channel 2 produces **Main 16:9** (5–12 min) and **Companion Short 9:16** (~60s
      * `python tools/tts_scrub.py projects/<slug>/script.txt --out projects/<slug>/script_tts.txt`
      * `python tools/strip_for_flow.py projects/<slug>/script.txt --out projects/<slug>/script_for_flow.txt --manifest projects/<slug>/special_visuals_map.json`
    * Pass `fact-script-director.md` (`VERDICT: APPROVED`).
-   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (`script_tts.txt`), stripped `script_for_flow.txt` (for Google Flow), reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps (and max-2 types on Shorts), word count, runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Finn` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
+   * **HARD STOP (`SCRIPT_GATE`):** Present the clean full spoken script (`script_tts.txt`), stripped `script_for_flow.txt` (for Google Flow), reserved `[MAP:]`/`[HYPERFRAME:]`/`[ARTICLE:]` breakdown verifying runtime-scaled caps (and max-2 types on Shorts), word count, runtime range, **explicit Whisper timestamp schedule (`Phase 1.5`, immediately after `Elio` narration)**, `sources.md`, and `pinned_comment.txt`, then **STOP**.
 
 ---
 
-## 4.5. Phase 1.5 Workflow (`Finn` Narration → Drive Upload → Whisper Timestamps — End of Gemini Web)
+## 4.5. Phase 1.5 Workflow (`Elio` Narration → Drive Upload → Whisper Timestamps — End of Gemini Web)
 
-1. Once `SCRIPT_GATE` is approved, send the Phase 1.5 prompt in the exact same Task Mode chat to synthesize clean single-pass **`Finn` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`.
+1. Once `SCRIPT_GATE` is approved, send the Phase 1.5 prompt in the exact same Task Mode chat to synthesize clean single-pass **`Elio` (`hi-IN`)** narration (`voiceover.wav`) from `script_tts.txt`.
 2. Run Whisper word-timestamp extraction & alignment right after narration (`python tools/run_whisper.py projects/<slug>/voiceover.wav --model small --glossary-file projects/<slug>/script.txt --out projects/<slug>/words_raw.json` → `python engine/animlib.py align-words projects/<slug>/words_raw.json projects/<slug>/script_tts.txt --out projects/<slug>/words.json`), or upload `voiceover.wav` for immediate local Whisper alignment upon pull.
 3. Upload `voiceover.wav` (plus `words.json` / `words_raw.json`, `script.txt`, `script_tts.txt`, `script_for_flow.txt`, `special_visuals_map.json`, `sources.md`, `pinned_comment.txt`) to Google Drive at **`Channel2_Pipeline/projects/<slug>/`** and stop. **Do NOT run Phase 2 in Gemini web.**
 

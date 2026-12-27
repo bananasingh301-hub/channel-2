@@ -5,7 +5,7 @@ description: Audio mastering for Channel 2 geopolitics explainers (-14.0 LUFS / 
 # Geo Audio Designer (Channel 2)
 
 Uses `mix_audio.py` and `index_library.py` in `.agents/skills/geo-audio-designer/scripts/`.
-- Voiceover anchor: `0 dB` (single-pass `Finn` `hi-IN` narration; never stitch multi-voice chunks)
+- Voiceover anchor: `0 dB` (single-pass `Elio` `hi-IN` narration; never stitch multi-voice chunks)
 - BGM bed under speech: **`-20.0 dB`** (range `-19.0` to `-22.0 dB`; `open_db: -14.5 dB`; **`-4.0 dB`** vocal-presence dip at `2200 Hz`), brief `0.4s` drops before key receipts/punchlines. Music must stay subtle and never compete with the voiceover.
 - **Local-First + On-The-Go BGM:** Always pull from `audio_library/` (`audio_library/manifest.json`) first (skip comedy/meme SFX like `failhorn`, `metal-clang-meme`, laughs, screams on Gear 3/4). If a video needs a specific mood/regional bed not in `audio_library/`, fetch a verified royalty-free track on the go into `audio_library/music/` and log its source/license in `audio_library/licenses/`.
 - **3-Layer Motion SFX:** Pair major transitions/reveals with low sub-hit + clean air whoosh + crisp tick/paper swipe locked to `words.json` via `tools/anchor_words.py`.

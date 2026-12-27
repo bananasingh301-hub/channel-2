@@ -1,10 +1,10 @@
 # Channel 2 — Geopolitics Explainer Pipeline
 
-Streamlined Hinglish geopolitics explainer toolkit featuring **Phase 1 script-first Google Flow workflow**, **Phase 1.5 `Finn` narration + Drive upload + Whisper timestamps**, **watermark removal (`tools/watermark_remover.py`)**, **local sequencing renderer (`engine/render_geo.py`)**, **animated India-accurate offline maps**, **HyperFrames motion inserts**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **built-in YouTube search outlier radar**.
+Streamlined Hinglish geopolitics explainer toolkit featuring **Phase 1 script-first Google Flow workflow**, **Phase 1.5 `Elio` narration + Drive upload + Whisper timestamps**, **watermark removal (`tools/watermark_remover.py`)**, **local sequencing renderer (`engine/render_geo.py`)**, **animated India-accurate offline maps**, **HyperFrames motion inserts**, **real Playwright article screenshots (`<= 20.0s` cap)**, **mandatory `2.0s` cuts / `4.0s` active camera holds**, and **built-in YouTube search outlier radar**.
 
 ## Folder Map
 - `GEMINI.md` — Canonical Single Source of Truth for Channel 2.
-- `voice_style.md` — Urban Indian Hinglish storytelling rules (single-pass `Finn`, zero cheap melodrama, multi-POV substance).
+- `voice_style.md` — Urban Indian Hinglish storytelling rules (single-pass `Elio`, zero cheap melodrama, multi-POV substance).
 - `visual_style.md` — Streamlined visual & motion engine (`image` plates, `2s/4s` pacing, transitions, FX, India-POV maps).
 - `docs/SCHEMAS.md` — Canonical JSON schemas (`geo_blueprint.json`, `continuous_spec.json`, `audio_plan.json`, `words.json`).
 - `motion_design/` — Shared CSS tokens (`tokens.css`), pre-baked `assets/grain_tile.png`, offline `assets/gsap-3.14.2.min.js`, local `.woff2` fonts, and `presets/themes/`.

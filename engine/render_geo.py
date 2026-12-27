@@ -11,7 +11,7 @@ Places downloaded Google Flow images in order alongside:
   - Screen-space stat_card & optional motion_cards.py UI (top-right / bottom-right anchored)
   - Smooth scene transitions (cut, crossfade, blur_cut, whip_pan, whip_blur, zoom_in, zoom_out, flash_cut, paper_rip, smoke_wipe)
   - Diegetic FX (pointer_label, spinning_clock, target_reticle, fire_aura, smoke_plume, recoil_blast)
-  - Single-host Finn subtitles (#FFD166 active spoken word)
+  - Single-host Elio subtitles (#FFD166 active spoken word)
   - Mandatory 2.0s static / 4.0s active-hold / 6.0s map & article caps + plate anti-repetition
   - Zero cutouts, zero sprites/actors/cast, zero cameos, zero ai_loop, zero leader clips
 
